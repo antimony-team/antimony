@@ -38,12 +38,13 @@ func (r *Repository) GetAll(ctx context.Context, labFilter *LabFilter) ([]Lab, e
 			)
 		}
 
+		// The labs store their times in UTC, see [Lab.BeforeSave]
 		if labFilter.StartDate != nil {
-			query = query.Where("labs.start_time >= ?", labFilter.StartDate)
+			query = query.Where("labs.start_time >= ?", labFilter.StartDate.UTC())
 		}
 
 		if labFilter.EndDate != nil {
-			query = query.Where("labs.end_time <= ?", labFilter.EndDate)
+			query = query.Where("labs.end_time <= ?", labFilter.EndDate.UTC())
 		}
 
 		if hasCollectionFilter {

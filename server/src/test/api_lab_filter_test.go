@@ -268,39 +268,38 @@ func TestLabFilter_MalformedLimitIsRejected(t *testing.T) {
 	h.GET("/labs?limit=not-a-number", h.Seed.Admin.Token).RequireStatus(http.StatusBadRequest)
 }
 
-// TestLabFilter_DateBoundsAreSensitiveToTheUtcOffset records that the same instant, expressed with
-// two different UTC offsets, does not select the same labs.
-//
-// These two bounds describe the identical moment:
-//
-//	2026-09-30T12:56:51Z          -> matched nothing
-//	2026-09-30T14:56:51+02:00     -> matched the already-ended lab
-//
-// so the comparison is being made on the wall-clock text rather than on the instant, and the
-// effective cutoff shifts by the local offset. A client that sends UTC (as JSON normally does) gets
-// a different window than one that sends a local offset.
-//
-// Caveat on scope: these tests run against SQLite, where glebarez/sqlite decides the on-disk time
-// representation. PostgreSQL with a timestamptz column would very likely compare instants
-// correctly, so this may be an artefact of the test database rather than a production defect. It is
-// worth confirming against PostgreSQL before treating it as a bug — but it does mean the date
-// filters are not portable across the two backends the project supports.
-func TestLabFilter_DateBoundsAreSensitiveToTheUtcOffset(t *testing.T) {
+// TestLabFilter_DateBoundsCompareInstantsInEveryUtcOffset checks that the same bounds select the same labs, whatever
+// offset the lab's times and the bounds are written in. SQLite compares the times as text, which only follows the
+// instants when they have the same offset.
+func TestLabFilter_DateBoundsCompareInstantsInEveryUtcOffset(t *testing.T) {
 	h := NewHarness(t)
 
-	instant := time.Now()
+	// The lab of a client five hours ahead of UTC, the text of its times is ahead of their UTC text
+	ahead := time.FixedZone("UTC+5", 5*60*60)
+	start := time.Now().Add(-1 * time.Hour).In(ahead)
+	h.createLab(labFixture{
+		uuid:         "lab-ahead",
+		name:         "Ahead Lab",
+		instanceName: "ahead-lab",
+		startTime:    start,
+		endTime:      new(start.Add(30 * time.Minute)),
+		topology:     h.Seed.AdminTopology,
+		definition:   AdminTopologyDefinition,
+		annotations:  AdminTopologyAnnotations,
+		creator:      h.Seed.Admin,
+	})
 
-	asLocal := labIDs(listLabs(t, h, h.Seed.Admin.Token,
-		"endDate="+url.QueryEscape(instant.Format(time.RFC3339))))
-	asUTC := labIDs(listLabs(t, h, h.Seed.Admin.Token,
-		"endDate="+url.QueryEscape(instant.UTC().Format(time.RFC3339))))
+	for _, zone := range []*time.Location{time.UTC, ahead} {
+		t.Run(zone.String(), func(t *testing.T) {
+			startDate := start.Add(-1 * time.Minute).In(zone).Format(time.RFC3339)
+			endDate := start.Add(31 * time.Minute).In(zone).Format(time.RFC3339)
 
-	if instant.Format(time.RFC3339) == instant.UTC().Format(time.RFC3339) {
-		t.Skip("the machine runs in UTC, so there is no offset to be sensitive to")
+			labs := listLabs(t, h, h.Seed.Admin.Token,
+				"startDate="+url.QueryEscape(startDate)+"&endDate="+url.QueryEscape(endDate))
+
+			assert.Equal(t, []string{"lab-ahead"}, labIDs(labs))
+		})
 	}
-
-	assert.NotEqual(t, asLocal, asUTC,
-		"the same instant in two offsets currently yields different results")
 }
 
 /*
