@@ -30,7 +30,6 @@ const (
 	ruleNetlab            RuleId = "netlab"
 	ruleUnreviewedField   RuleId = "unreviewed-field"
 	ruleGoTemplate        RuleId = "go-template"
-	ruleEnvExpansion      RuleId = "env-expansion"
 	ruleMgmt              RuleId = "mgmt"
 	rulePrefix            RuleId = "prefix"
 	ruleSettings          RuleId = "settings"
@@ -56,7 +55,6 @@ var Rules = struct {
 	Netlab          RuleId
 	UnreviewedField RuleId
 	GoTemplate      RuleId
-	EnvExpansion    RuleId
 
 	// top-level settings Antimony controls
 	Mgmt     RuleId
@@ -85,7 +83,6 @@ var Rules = struct {
 	Netlab:            ruleNetlab,
 	UnreviewedField:   ruleUnreviewedField,
 	GoTemplate:        ruleGoTemplate,
-	EnvExpansion:      ruleEnvExpansion,
 	Mgmt:              ruleMgmt,
 	Prefix:            rulePrefix,
 	Settings:          ruleSettings,

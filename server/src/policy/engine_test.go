@@ -143,8 +143,9 @@ func TestCheck_RootKeys(t *testing.T) {
 	}
 }
 
-// containerlab renders the whole file as a Go template and expands environment variables before it
-// parses it, so these are found anywhere in the text, comments included.
+// containerlab renders the whole file as a Go template before it parses it, so templates are found
+// anywhere in the text, comments included. Environment variables are fine: containerlab only expands
+// the few that Antimony passes it.
 func TestCheck_RawText(t *testing.T) {
 	cases := map[string]struct {
 		definition string
@@ -160,23 +161,15 @@ func TestCheck_RawText(t *testing.T) {
 		},
 		"a braced environment variable": {
 			definition: nodeTopology("env:", "  KEY: ${SECRET}"),
-			expected:   []string{"env-expansion@"},
+			expected:   []string{},
 		},
 		"a plain environment variable": {
 			definition: nodeTopology("env:", "  KEY: $SECRET"),
-			expected:   []string{"env-expansion@"},
-		},
-		"a dollar before a digit": {
-			definition: nodeTopology("env:", "  KEY: price $5"),
 			expected:   []string{},
 		},
-		"a lone dollar": {
-			definition: nodeTopology("env:", "  KEY: \"$\""),
-			expected:   []string{},
-		},
-		"both at once": {
+		"a template next to a variable": {
 			definition: "# {{ x }}\n" + nodeTopology("env:", "  KEY: ${SECRET}"),
-			expected:   []string{"go-template@", "env-expansion@"},
+			expected:   []string{"go-template@"},
 		},
 	}
 
@@ -848,7 +841,6 @@ func TestCheck_PolicyTestTopology(t *testing.T) {
 
 	assert.ElementsMatch(t, []string{
 		"go-template@",
-		"env-expansion@",
 		"mgmt@mgmt",
 		"prefix@prefix",
 		"settings@settings",
@@ -902,7 +894,7 @@ func TestNetlabFindings(t *testing.T) {
 // The values are sent to the frontend and stored, so renaming one would break both.
 func TestRuleIds_AreStable(t *testing.T) {
 	assert.ElementsMatch(t, []RuleId{
-		"netlab", "unreviewed-field", "go-template", "env-expansion", "mgmt", "prefix",
+		"netlab", "unreviewed-field", "go-template", "mgmt", "prefix",
 		"settings", "env-files", "host-kind", "image-not-allowed", "privileged", "privileges", "host-namespace",
 		"kernel-settings", "runtime", "host-ports", "volumes", "static-mgmt-address", "host-exec", "remote-file",
 		"foreign-file", "host-link",
