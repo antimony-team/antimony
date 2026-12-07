@@ -11,6 +11,7 @@
 - Clicking a collection in the editor opens its overview in a tab, with its topologies and running labs. The arrow next to it still expands it.
 - The editor lists the topologies and files you opened last when no tab is open, and a link to a topology that doesn't exist anymore now says so instead of showing the last open tab.
 - Filtering labs by date on SQLite now gives the same labs whatever UTC offset the dates are sent with.
+- Picking a collection right after opening the dialog of a topology no longer gets undone, so the topology is moved.
 
 ## Antimony v0.2.0 - Light Mode and Lab Improvements
 

@@ -1,4 +1,4 @@
-import React, {useMemo, useRef} from 'react';
+import React, {useEffect, useMemo, useRef} from 'react';
 
 import {runInAction} from 'mobx';
 import {observer, useLocalObservable} from 'mobx-react-lite';
@@ -63,7 +63,11 @@ const TopologyEditDialog = observer((props: TopologyEditDialogProps) => {
   const topologySyncUrlRef = useRef<SBInputRef>(null);
   const collectionDropdownRef = useRef<SBDropdownRef>(null);
 
-  function onShow() {
+  // Reset as soon as the dialog opens. onShow only runs once it has faded in,
+  // when a collection may be picked already.
+  useEffect(() => {
+    if (!props.dialogState.isOpen) return;
+
     runInAction(() => {
       editingTopology.name =
         props.dialogState.state?.topology?.definition.name ?? '';
@@ -72,12 +76,18 @@ const TopologyEditDialog = observer((props: TopologyEditDialogProps) => {
       editingTopology.collectionId =
         props.dialogState.state?.collectionId ?? '';
     });
+  }, [props.dialogState.isOpen, props.dialogState.state]);
 
-    if (props.dialogState.state?.action === DialogAction.Duplicate) {
-      topologyNameRef.current!.input.current!.value =
-        topologyStore.createDuplicateName(editingTopology.name);
-    }
+  function onShow() {
     topologyNameRef.current?.input.current?.focus();
+  }
+
+  function getDefaultName() {
+    const name = props.dialogState.state?.topology?.definition.name ?? '';
+
+    return props.dialogState.state?.action === DialogAction.Duplicate
+      ? topologyStore.createDuplicateName(name)
+      : name;
   }
 
   function onNameChange(_: string, isImplicit: boolean) {
@@ -273,9 +283,7 @@ const TopologyEditDialog = observer((props: TopologyEditDialogProps) => {
         <SBInput
           ref={topologyNameRef}
           onValueSubmit={onNameChange}
-          defaultValue={
-            props.dialogState.state?.topology?.definition.name ?? ''
-          }
+          defaultValue={getDefaultName()}
           placeholder="e.g. OSPF Lab"
           id="topology-edit-name"
           label="Name"

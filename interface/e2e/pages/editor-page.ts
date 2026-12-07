@@ -91,7 +91,7 @@ export class Explorer {
     return new Dialog(this.page, title);
   }
 
-  /** The dialog fills in the collection a moment after it opens; waits for it. */
+  /** The dialog fills in the collection right after it opens; waits for it. */
   async waitForDialogCollection(dialog: Dialog, collection: string) {
     await expect(dialog.root.locator('#edit-topology-collection')).toHaveValue(
       collection,
