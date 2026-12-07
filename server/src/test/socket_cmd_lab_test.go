@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/antimony-team/antimony/server/src/deployment"
+	"github.com/antimony-team/antimony/server/src/deployment/dummy"
 	"github.com/antimony-team/antimony/server/src/domain/statusmessage"
 	"github.com/antimony-team/antimony/server/src/runtime/instance"
 	"github.com/antimony-team/antimony/server/src/utils/serverlog"
@@ -150,7 +151,7 @@ func TestDeployCommand_ClearsTheLastDeployFailedFlag(t *testing.T) {
 func TestDeployCommand_ProviderFailureIsReported(t *testing.T) {
 	h := NewHarness(t)
 
-	h.Provider.DeployFn = func(string, string, deployment.LogFunc) error { return deployment.ErrDummyProvider }
+	h.Provider.DeployFn = func(string, string, deployment.LogFunc) error { return dummy.ErrProvider }
 
 	status := h.Dial("/status-messages", h.Seed.Admin.Token)
 	client := h.Dial("/cmd", h.Seed.Admin.Token)
@@ -184,7 +185,7 @@ func TestDeployCommand_InspectFailureIsReported(t *testing.T) {
 
 	// Deploy succeeds but the follow-up inspection does not.
 	h.Provider.InspectLabFn = func(string, string) ([]deployment.InspectContainer, error) {
-		return nil, deployment.ErrDummyProvider
+		return nil, dummy.ErrProvider
 	}
 
 	client := h.Dial("/cmd", h.Seed.Admin.Token)
@@ -395,7 +396,7 @@ func TestDestroyCommand_ProviderFailureLeavesTheLabFailed(t *testing.T) {
 
 	h.DeployLab(LabAdminID)
 
-	h.Provider.DestroyFn = func(string, string, deployment.LogFunc) error { return deployment.ErrDummyProvider }
+	h.Provider.DestroyFn = func(string, string, deployment.LogFunc) error { return dummy.ErrProvider }
 
 	client := h.Dial("/cmd", h.Seed.Admin.Token)
 

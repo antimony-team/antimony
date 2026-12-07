@@ -118,12 +118,6 @@ filesystem:
   # Default: ./run/
   run: ./run/
 containerlab:
-  # The URL where the server is trying to fetch the containerlab schema from.
-  # Default: https://raw.githubusercontent.com/srl-labs/containerlab/refs/heads/main/schemas/clab.schema.json
-  schemaUrl: https://raw.githubusercontent.com/srl-labs/containerlab/refs/heads/main/schemas/clab.schema.json
-  # The path to a local schema that will be used if the remote schema is not available.
-  # Default: ./data/clab.schema.json
-  schemaFallback: ./data/clab.schema.json
   # The URL where the server is trying to fetch the topology annotations schema from. If empty, the local schema is used.
   # Default: ""
   annotationsSchemaUrl: ""

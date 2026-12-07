@@ -209,7 +209,6 @@ definitions:
     - netlab
     - unreviewed-field
     - go-template
-    - env-expansion
     - mgmt
     - prefix
     - settings
@@ -233,7 +232,6 @@ definitions:
     - ruleNetlab
     - ruleUnreviewedField
     - ruleGoTemplate
-    - ruleEnvExpansion
     - ruleMgmt
     - rulePrefix
     - ruleSettings

@@ -169,8 +169,8 @@ tasks:
     deps:
       - install
     preconditions:
-      - sh: command -v go >/dev/null && command -v containerlab >/dev/null
-        msg: The provider tests build the server in server/ and deploy with containerlab, install both.
+      - sh: command -v go >/dev/null && command -v docker >/dev/null
+        msg: The provider tests build the server in server/ and deploy the labs on Docker, install both.
     cmds:
       # The server runs as root for containerlab
       - sudo -v

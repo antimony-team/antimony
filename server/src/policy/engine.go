@@ -129,14 +129,9 @@ var rawTextRules = []struct {
 		ruleId:  Rules.GoTemplate,
 		message: "containerlab renders the topology as a Go template, so templated topologies can't be checked",
 	},
-	{
-		pattern: regexp.MustCompile(`\$(\{|[A-Za-z_])`),
-		ruleId:  Rules.EnvExpansion,
-		message: "containerlab replaces $VAR and ${VAR} with environment variables of the deploying process",
-	},
 }
 
-// checkRawText reports templating and environment expansion, which containerlab applies before parsing.
+// checkRawText reports templating, which containerlab applies before parsing.
 func (c *checker) checkRawText(text string) {
 	for _, rule := range rawTextRules {
 		if rule.pattern.MatchString(text) {

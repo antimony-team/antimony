@@ -49,7 +49,7 @@ type Service struct {
 	storageManager *storage.Manager
 	socketManager  *socket.Manager
 
-	deploymentProvider deployment.DeploymentProvider
+	deploymentProvider deployment.Provider
 
 	labEventBus *utils.EventBus[*lab.Lab]
 
@@ -71,7 +71,7 @@ func CreateService(
 	socketManager *socket.Manager,
 	labEventBus *utils.EventBus[*lab.Lab],
 	statusMessageNamespace *socket.OutputNamespace[statusmessage.Message],
-	deploymentProvider deployment.DeploymentProvider,
+	deploymentProvider deployment.Provider,
 ) *Service {
 	monitor := CreateMonitor(socketManager, deploymentProvider)
 
@@ -996,6 +996,10 @@ var sshProbe = []string{
 	"admin@localhost", "true",
 }
 
+// sshProbeShell runs the probe through the node's shell, which reports a missing ssh client as exit code 127 itself.
+// The runtimes report a command they can't start differently, Docker as an exit code and Kubernetes as an error.
+var sshProbeShell = []string{"sh", "-c", `command -v ssh >/dev/null || exit 127; exec "$@"`, "sh"}
+
 // waitForNodeStarted blocks until the node's SSH server accepts connections,
 // or until it's clear the node has no SSH server to wait for. It returns
 // ctx.Err() if the context expires first.
@@ -1010,6 +1014,7 @@ func (s *Service) waitForNodeStarted(
 		// Some kinds run their SSH server in a network namespace of their own (e.g., XRd)
 		probe = append([]string{"ip", "netns", "exec", *kindConfig.SSHNamespace}, sshProbe...)
 	}
+	probe = slices.Concat(sshProbeShell, probe)
 
 	for {
 		out, code, err := s.deploymentProvider.Exec(ctx, instanceName, nodeName, probe)
@@ -1645,6 +1650,11 @@ func (s *Service) GetInstanceNode(
 	nodeCopy.Interfaces = slices.Clone(node.Interfaces)
 
 	return nodeCopy, targetInstance.Name, nil
+}
+
+// ReleaseLab removes what destroying the lab left on the provider, such as its management network on Docker.
+func (s *Service) ReleaseLab(lab *lab.Lab) error {
+	return s.deploymentProvider.Release(s.ctx, lab.InstanceName)
 }
 
 func (s *Service) IsRunning(labId string) bool {

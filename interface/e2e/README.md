@@ -74,8 +74,8 @@ containers, and the tests check what the interface shows of them (container deta
 commands, shells and statistics). They have their own config, `playwright.provider.config.ts`, so the
 other specs, which expect the dummy provider, never run against containerlab, and the other way round.
 
-Prerequisites: Go, Docker, containerlab and the `alpine:latest` image. Containerlab needs root, so the
-server runs with sudo; run `sudo -v` before, so sudo doesn't ask for a password.
+Prerequisites: Go, Docker and the `alpine:latest` image. The server deploys with containerlab's library,
+which needs root, so the server runs with sudo; run `sudo -v` before, so sudo doesn't ask for a password.
 
 | Command                   | What it does                                                            |
 |---------------------------|-------------------------------------------------------------------------|
@@ -83,8 +83,8 @@ server runs with sudo; run `sudo -v` before, so sudo doesn't ask for a password.
 | `yarn e2e:provider`       | Runs all provider tests, once `sudo -v` is done                         |
 
 The report is in `e2e/.tmp/provider-report`. A run that was killed leaves its labs running;
-`yarn e2e:provider` destroys them before it starts. Only labs of the tests' topologies
-(`topology-<8 hex digits>-…`) are touched.
+`yarn e2e:provider` removes their containers and management networks before it starts. Only labs of the
+tests' topologies (`topology-<8 hex digits>-…`) are touched.
 
 ## Writing tests
 

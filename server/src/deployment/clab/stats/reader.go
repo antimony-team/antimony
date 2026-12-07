@@ -1,4 +1,4 @@
-package deployment
+package stats
 
 import (
 	"context"
@@ -6,7 +6,15 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/antimony-team/antimony/server/src/deployment"
 )
+
+// NodeRef identifies a node of a lab.
+type NodeRef struct {
+	InstanceName string
+	NodeName     string
+}
 
 // sampler is a generic interface for sampling node stats.
 type sampler[K any] interface {
@@ -16,7 +24,7 @@ type sampler[K any] interface {
 // clockTicks is the kernel's USER_HZ, used to convert /proc/stat jiffies to ns.
 const clockTicks = 100
 
-// statsSample is a snapshot of the raw counters needed to build NodeStats.
+// statsSample is a snapshot of the raw counters needed to build deployment.NodeStats.
 type statsSample struct {
 	cpuNs      uint64
 	systemNs   uint64
@@ -26,18 +34,18 @@ type statsSample struct {
 	net        map[string][2]uint64 // interface -> {rxBytes, txBytes}
 }
 
-type StatsReader[K any] struct {
+type Reader[K any] struct {
 	sampler sampler[K]
 
 	mu        sync.Mutex
-	nodeCache map[string]*NodeStats
+	nodeCache map[string]*deployment.NodeStats
 }
 
-func CreateStatsReader[K any](s sampler[K]) *StatsReader[K] {
-	return &StatsReader[K]{sampler: s, nodeCache: make(map[string]*NodeStats)}
+func CreateReader[K any](s sampler[K]) *Reader[K] {
+	return &Reader[K]{sampler: s, nodeCache: make(map[string]*deployment.NodeStats)}
 }
 
-func (r *StatsReader[K]) Read(ctx context.Context, nodeId string, key K) (*NodeStats, error) {
+func (r *Reader[K]) Read(ctx context.Context, nodeId string, key K) (*deployment.NodeStats, error) {
 	s, err := r.sampler.Sample(ctx, key)
 
 	// If the sampler returns an error, forget the node and return nil.
@@ -49,7 +57,7 @@ func (r *StatsReader[K]) Read(ctx context.Context, nodeId string, key K) (*NodeS
 	return r.compute(nodeId, s), nil
 }
 
-func (r *StatsReader[K]) compute(nodeId string, s statsSample) *NodeStats {
+func (r *Reader[K]) compute(nodeId string, s statsSample) *deployment.NodeStats {
 	r.mu.Lock()
 	prev := r.nodeCache[nodeId]
 	r.mu.Unlock()
@@ -67,7 +75,7 @@ func (r *StatsReader[K]) compute(nodeId string, s statsSample) *NodeStats {
 		elapsed = now.Sub(prev.Timestamp).Seconds()
 	}
 
-	interfaces := make(map[string]NodeInterfaceStats, len(s.net))
+	interfaces := make(map[string]deployment.NodeInterfaceStats, len(s.net))
 	for name, c := range s.net {
 		rx, tx := c[0], c[1]
 		var rxBps, txBps int
@@ -77,10 +85,10 @@ func (r *StatsReader[K]) compute(nodeId string, s statsSample) *NodeStats {
 				txBps = int(float64(counterDelta(tx, pi.TxBytes)) / elapsed)
 			}
 		}
-		interfaces[name] = NodeInterfaceStats{RxBytes: rx, TxBytes: tx, RxBps: rxBps, TxBps: txBps}
+		interfaces[name] = deployment.NodeInterfaceStats{RxBytes: rx, TxBytes: tx, RxBps: rxBps, TxBps: txBps}
 	}
 
-	stats := &NodeStats{
+	stats := &deployment.NodeStats{
 		Timestamp:       now,
 		CPUUsage:        s.cpuNs,
 		SystemUsage:     s.systemNs,
@@ -107,7 +115,7 @@ func counterDelta(current uint64, previous uint64) uint64 {
 	return current - previous
 }
 
-func (r *StatsReader[K]) forget(id string) {
+func (r *Reader[K]) forget(id string) {
 	r.mu.Lock()
 	delete(r.nodeCache, id)
 	r.mu.Unlock()

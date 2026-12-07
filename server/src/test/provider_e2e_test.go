@@ -19,6 +19,7 @@ import (
 
 	"github.com/antimony-team/antimony/server/src/config"
 	"github.com/antimony-team/antimony/server/src/deployment"
+	"github.com/antimony-team/antimony/server/src/deployment/clab"
 	"github.com/antimony-team/antimony/server/src/domain/lab"
 	"github.com/antimony-team/antimony/server/src/domain/statusmessage"
 	"github.com/antimony-team/antimony/server/src/runtime/instance"
@@ -77,13 +78,13 @@ func newE2EEnv(t *testing.T) *e2eEnv {
 
 	env := &e2eEnv{providerName: os.Getenv(e2eProviderEnv)}
 
-	var provider deployment.DeploymentProvider
+	var provider deployment.Provider
 	switch env.providerName {
 	case "containerlab":
 		if os.Geteuid() != 0 {
 			t.Fatal("the containerlab e2e tests need root, run them with task test-e2e-containerlab")
 		}
-		provider = deployment.CreateContainerlabProvider(config.MgmtConfig{
+		provider = clab.CreateDockerProvider(config.MgmtConfig{
 			IPv4:       netip.MustParsePrefix("10.200.0.0/16"),
 			IPv4Prefix: 24,
 			IPv6:       netip.MustParsePrefix("fd00:200::/48"),
@@ -91,7 +92,7 @@ func newE2EEnv(t *testing.T) *e2eEnv {
 		})
 		env.timeout = 2 * time.Minute
 	case "clabernetes":
-		provider = deployment.CreateClabernetesProvider()
+		provider = clab.CreateC9sProvider()
 		env.timeout = 5 * time.Minute
 	default:
 		t.Skipf("%s is %q, set it to containerlab or clabernetes", e2eProviderEnv, env.providerName)
@@ -140,6 +141,9 @@ func (e *e2eEnv) createLab(t *testing.T, name string) string {
 
 		if err := e.Runtime.Destroy(ctx, topologyFile, instanceName, nil); err != nil {
 			t.Logf("cleaning up lab %s failed: %v", instanceName, err)
+		}
+		if err := e.Runtime.Release(ctx, instanceName); err != nil {
+			t.Logf("releasing lab %s failed: %v", instanceName, err)
 		}
 	})
 

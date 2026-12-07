@@ -154,7 +154,11 @@ export const test = base.extend<Fixtures>({
 
   // eslint-disable-next-line no-empty-pattern
   uniqueName: async ({}, use) => {
-    await use(prefix => `${prefix}-${randomUUID().slice(0, 8)}`);
+    await use(prefix => {
+      // A suffix of only digits would read as the counter of a duplicate's name
+      const id = randomUUID().slice(0, 8).replace(/^\d/, 'a');
+      return `${prefix}-${id}`;
+    });
   },
 
   /*

@@ -135,8 +135,6 @@ type FilesystemConfig struct {
 }
 
 type ClabConfig struct {
-	SchemaUrl                 string `yaml:"schemaUrl"`
-	SchemaFallback            string `yaml:"schemaFallback"`
 	AnnotationsSchemaUrl      string `yaml:"annotationsSchemaUrl"`
 	AnnotationsSchemaFallback string `yaml:"annotationsSchemaFallback"`
 	DeviceConfig              string `yaml:"deviceConfig"`

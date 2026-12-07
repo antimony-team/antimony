@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/antimony-team/antimony/server/src/deployment"
+	"github.com/antimony-team/antimony/server/src/deployment/dummy"
 	"github.com/antimony-team/antimony/server/src/runtime/instance"
 	"github.com/antimony-team/antimony/server/src/utils"
 )
@@ -194,7 +195,7 @@ func TestProviderEvent_ANodeWhoseContainerIsGoneIsStopped(t *testing.T) {
 }
 
 func TestProviderEvent_AMissingNodeIsNotStoppedWhileTheLabDeploys(t *testing.T) {
-	h := NewHarness(t, WithProvider(func(p *deployment.DummyProvider) {
+	h := NewHarness(t, WithProvider(func(p *dummy.Provider) {
 		p.DeployDelay = time.Second
 	}))
 
@@ -233,12 +234,12 @@ func TestProviderEvent_AMissingNodeIsNotStoppedWhileTheLabDeploys(t *testing.T) 
  */
 
 func TestRevive_AdoptsAnAlreadyRunningLab(t *testing.T) {
-	h := NewHarness(t, WithProvider(func(p *deployment.DummyProvider) {
+	h := NewHarness(t, WithProvider(func(p *dummy.Provider) {
 		// The instance names of the seeded labs are fixed constants precisely so this can be set
 		// up before the harness seeds anything.
 		p.SeedInstance(InstanceAdminLab,
-			deployment.DummyNode{Name: NodeHost, Kind: "linux", State: deployment.NodeStates.Running},
-			deployment.DummyNode{Name: NodeSRL, Kind: "nokia_srlinux", State: deployment.NodeStates.Running},
+			dummy.Node{Name: NodeHost, Kind: "linux", State: deployment.NodeStates.Running},
+			dummy.Node{Name: NodeSRL, Kind: "nokia_srlinux", State: deployment.NodeStates.Running},
 		)
 	}))
 
@@ -258,9 +259,9 @@ func TestRevive_AdoptsAnAlreadyRunningLab(t *testing.T) {
 }
 
 func TestRevive_ReportsTheAdoptedInstanceOverHttp(t *testing.T) {
-	h := NewHarness(t, WithProvider(func(p *deployment.DummyProvider) {
+	h := NewHarness(t, WithProvider(func(p *dummy.Provider) {
 		p.SeedInstance(InstanceAdminLab,
-			deployment.DummyNode{Name: NodeHost, Kind: "linux", State: deployment.NodeStates.Running},
+			dummy.Node{Name: NodeHost, Kind: "linux", State: deployment.NodeStates.Running},
 		)
 	}))
 
@@ -273,10 +274,10 @@ func TestRevive_ReportsTheAdoptedInstanceOverHttp(t *testing.T) {
 }
 
 func TestRevive_SkipsStoppedContainers(t *testing.T) {
-	h := NewHarness(t, WithProvider(func(p *deployment.DummyProvider) {
+	h := NewHarness(t, WithProvider(func(p *dummy.Provider) {
 		p.SeedInstance(InstanceAdminLab,
-			deployment.DummyNode{Name: NodeHost, Kind: "linux", State: deployment.NodeStates.Running},
-			deployment.DummyNode{Name: NodeSRL, Kind: "nokia_srlinux", State: deployment.NodeStates.Stopped},
+			dummy.Node{Name: NodeHost, Kind: "linux", State: deployment.NodeStates.Running},
+			dummy.Node{Name: NodeSRL, Kind: "nokia_srlinux", State: deployment.NodeStates.Stopped},
 		)
 	}))
 
@@ -312,10 +313,10 @@ func TestRevive_DoesNothingForAnEmptyDatabase(t *testing.T) {
 }
 
 func TestRevive_IgnoresContainersWithNoMatchingLab(t *testing.T) {
-	h := NewHarness(t, WithProvider(func(p *deployment.DummyProvider) {
+	h := NewHarness(t, WithProvider(func(p *dummy.Provider) {
 		// An instance the database knows nothing about, left over from a manual clab deploy.
 		p.SeedInstance("some-other-instance",
-			deployment.DummyNode{Name: "stray", Kind: "linux", State: deployment.NodeStates.Running},
+			dummy.Node{Name: "stray", Kind: "linux", State: deployment.NodeStates.Running},
 		)
 	}))
 
@@ -325,9 +326,9 @@ func TestRevive_IgnoresContainersWithNoMatchingLab(t *testing.T) {
 }
 
 func TestRevive_AttachesStartupListenersToAdoptedNodes(t *testing.T) {
-	h := NewHarness(t, WithProvider(func(p *deployment.DummyProvider) {
+	h := NewHarness(t, WithProvider(func(p *dummy.Provider) {
 		p.SeedInstance(InstanceAdminLab,
-			deployment.DummyNode{Name: NodeHost, Kind: "linux", State: deployment.NodeStates.Running},
+			dummy.Node{Name: NodeHost, Kind: "linux", State: deployment.NodeStates.Running},
 		)
 	}))
 

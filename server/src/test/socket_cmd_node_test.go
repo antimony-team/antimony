@@ -1,6 +1,7 @@
 package test
 
 import (
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/antimony-team/antimony/server/src/auth"
 	"github.com/antimony-team/antimony/server/src/deployment"
+	"github.com/antimony-team/antimony/server/src/deployment/dummy"
 	"github.com/antimony-team/antimony/server/src/runtime/instance"
 	"github.com/antimony-team/antimony/server/src/utils"
 )
@@ -301,7 +303,7 @@ func TestStopNodeCommand_ProviderFailureIsReported(t *testing.T) {
 
 	h.DeployLab(LabAdminID)
 
-	h.Provider.StopNodeFn = func(string, string) error { return deployment.ErrDummyProvider }
+	h.Provider.StopNodeFn = func(string, string) error { return dummy.ErrProvider }
 
 	client := h.Dial("/cmd", h.Seed.Admin.Token)
 
@@ -412,7 +414,7 @@ func TestRestartNodeCommand_ProviderFailureIsReported(t *testing.T) {
 
 	h.DeployLab(LabAdminID)
 
-	h.Provider.RestartNodeFn = func(string, string) error { return deployment.ErrDummyProvider }
+	h.Provider.RestartNodeFn = func(string, string) error { return dummy.ErrProvider }
 
 	client := h.Dial("/cmd", h.Seed.Admin.Token)
 	client.Emit(nodeCommand(cmdRestartNode, LabAdminID, NodeHost)).RequireError(5000)
@@ -498,7 +500,7 @@ func TestStartupProbe_TreatsEveryReadySignalAsStarted(t *testing.T) {
 
 	for name, probe := range cases {
 		t.Run(name, func(t *testing.T) {
-			h := NewHarness(t, WithProvider(func(p *deployment.DummyProvider) {
+			h := NewHarness(t, WithProvider(func(p *dummy.Provider) {
 				p.ExecFn = func(string, string, []string) (string, int, error) {
 					return probe.output, probe.code, nil
 				}
@@ -523,7 +525,7 @@ func TestStartupProbe_TreatsEveryReadySignalAsStarted(t *testing.T) {
 func TestStartupProbe_KeepsWaitingWhileNothingIsListening(t *testing.T) {
 	// Exit 255 with no server marker means "nothing listening yet", so the probe retries rather
 	// than giving up. The node must therefore not be marked ready.
-	h := NewHarness(t, WithProvider(func(p *deployment.DummyProvider) {
+	h := NewHarness(t, WithProvider(func(p *dummy.Provider) {
 		p.ExecFn = func(string, string, []string) (string, int, error) {
 			return "ssh: connect to host localhost port 22: Connection refused", 255, nil
 		}
@@ -545,9 +547,9 @@ func TestStartupProbe_KeepsWaitingWhileNothingIsListening(t *testing.T) {
 }
 
 func TestStartupProbe_ProbeErrorMarksTheNodeStopped(t *testing.T) {
-	h := NewHarness(t, WithProvider(func(p *deployment.DummyProvider) {
+	h := NewHarness(t, WithProvider(func(p *dummy.Provider) {
 		p.ExecFn = func(string, string, []string) (string, int, error) {
-			return "", 0, deployment.ErrDummyProvider
+			return "", 0, dummy.ErrProvider
 		}
 	}))
 
@@ -564,7 +566,7 @@ func TestStartupProbe_ProbeErrorMarksTheNodeStopped(t *testing.T) {
 }
 
 func TestStartupProbe_UnexpectedExitCodeMarksTheNodeStopped(t *testing.T) {
-	h := NewHarness(t, WithProvider(func(p *deployment.DummyProvider) {
+	h := NewHarness(t, WithProvider(func(p *dummy.Provider) {
 		p.ExecFn = func(string, string, []string) (string, int, error) {
 			// Anything outside the handled set is treated as a hard failure.
 			return "something unexpected", 42, nil
@@ -580,7 +582,7 @@ func TestStartupProbe_RetriesWhileTheNodeIsNotRunningYet(t *testing.T) {
 	// The probe runs on the startup listener's goroutine, so the counter has to be atomic.
 	var attempts atomic.Int64
 
-	h := NewHarness(t, WithProvider(func(p *deployment.DummyProvider) {
+	h := NewHarness(t, WithProvider(func(p *dummy.Provider) {
 		p.ExecFn = func(string, string, []string) (string, int, error) {
 			// The first probe reports the container as not running, which is a retry condition
 			// rather than a failure.
@@ -627,9 +629,10 @@ func TestStartupProbe_RunsInTheSshNamespaceOfTheKind(t *testing.T) {
 		return len(probes(NodeHost)) > 0 && len(probes(NodeSRL)) > 0
 	}, "both nodes must be probed")
 
-	assert.Equal(t, []string{"ip", "netns", "exec", "vrf-default", "ssh"}, probes(NodeHost)[0][:5],
+	assert.Contains(t, strings.Join(probes(NodeHost)[0], " "), "ip netns exec vrf-default ssh",
 		"the probe of the configured kind must run in its namespace")
-	assert.Equal(t, "ssh", probes(NodeSRL)[0][0], "other kinds must be probed in their own namespace")
+	assert.NotContains(t, strings.Join(probes(NodeSRL)[0], " "), "netns",
+		"other kinds must be probed in their own namespace")
 }
 
 func TestStartupProbe_ExcludedInterfacesAreFilteredOut(t *testing.T) {
@@ -657,9 +660,9 @@ func TestStartupProbe_ExcludedInterfacesAreFilteredOut(t *testing.T) {
 }
 
 func TestStartupProbe_InterfaceFailureLeavesTheNodeReadyWithNoInterfaces(t *testing.T) {
-	h := NewHarness(t, WithProvider(func(p *deployment.DummyProvider) {
+	h := NewHarness(t, WithProvider(func(p *dummy.Provider) {
 		p.InterfacesFn = func(string, string) ([]deployment.NodeInterface, error) {
-			return nil, deployment.ErrDummyProvider
+			return nil, dummy.ErrProvider
 		}
 	}))
 
