@@ -1,5 +1,11 @@
 # Changelog
 
+## Antimony v0.4.0
+
+### General Changes
+
+- New labs get an instance name of the form `sb-3f9c2a1b7d4e`, without the topology name, so their containers are now named like `clab-sb-3f9c2a1b7d4e-r1`. The lab's page shows its instance name. Labs created before keep theirs.
+
 ## Antimony v0.3.0 - Editor Tabs and the containerlab Library
 
 ### General Changes

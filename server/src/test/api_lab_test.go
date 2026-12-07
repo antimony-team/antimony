@@ -559,7 +559,7 @@ func TestCreateLab_MalformedJsonIsRejected(t *testing.T) {
 	h.RawBody(http.MethodPost, "/labs", `{"name":`, h.Seed.Admin.Token).RequireValidationError()
 }
 
-func TestCreateLab_InstanceNameIsTheTopologyNameWithAUniqueSuffix(t *testing.T) {
+func TestCreateLab_InstanceNameIsSbWithARandomSuffix(t *testing.T) {
 	h := NewHarness(t)
 
 	start := time.Now().Add(time.Hour)
@@ -576,8 +576,8 @@ func TestCreateLab_InstanceNameIsTheTopologyNameWithAUniqueSuffix(t *testing.T) 
 	stored, err := h.LabRepo.GetByUuid(t.Context(), createdID)
 	require.NoError(t, err)
 
-	assert.Regexp(t, `^admin-topo-[0-9a-f]{8,}$`, stored.InstanceName,
-		"the instance name is the sanitised topology name plus a unique suffix")
+	assert.Regexp(t, `^sb-[0-9a-f]{12}$`, stored.InstanceName,
+		"the instance name is sb- plus a random suffix, without the topology name")
 }
 
 // TestCreateLab_RapidCreationNeverCollides covers instance name generation under load.

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -389,7 +388,7 @@ func (s *Service) deleteLab(ctx context.Context, lab *Lab) error {
 }
 
 func (s *Service) createLabEnvironment(lab *Lab) (string, error) {
-	instanceName := createInstanceName(lab.Topology.Name)
+	instanceName := createInstanceName()
 
 	var topologyDefinitionString string
 	if err := s.renameTopology(lab.Topology.UUID, instanceName, &topologyDefinitionString); err != nil {
@@ -449,15 +448,7 @@ func renameDefinition(definition string, name string) (string, error) {
 	return utils.EncodeYaml(&document)
 }
 
-// maxInstanceNamePrefix keeps the clabernetes namespace "c9s-<prefix>-<suffix>" within the 63 characters Kubernetes
-// allows, with the 12 characters of instanceNameSuffix.
-const maxInstanceNamePrefix = 46
-
-var instanceNameInvalidChars = regexp.MustCompile(`[^a-z0-9-]+`)
-
-func createInstanceName(topologyName string) string {
-	prefix := instanceNameInvalidChars.ReplaceAllString(strings.ToLower(topologyName), "-")
-	suffix := strings.ReplaceAll(utils.GenerateUuid(), "-", "")[:12]
-
-	return fmt.Sprintf("%s-%s", prefix[:min(len(prefix), maxInstanceNamePrefix)], suffix)
+// createInstanceName returns a randomly generated name for a lab instance
+func createInstanceName() string {
+	return "sb-" + strings.ReplaceAll(utils.GenerateUuid(), "-", "")[:12]
 }

@@ -17,7 +17,7 @@ description: Terms used in Antimony and its documentation.
 | **Deployment provider** | The part of the server that runs labs: containerlab, clabernetes or dummy. |
 | **Finding** | A part of a topology that the [topology policy](/docs/deployment/topology-policy/) reports as unsafe, because it can affect the server or other labs. |
 | **Instance** | The live state of a deployed lab: its state and nodes. Only exists while the lab is deployed. |
-| **Instance name** | The unique name a lab is deployed under: the topology name plus a random suffix. |
+| **Instance name** | The unique name a lab is deployed under: `sb-` plus 12 random hex characters. |
 | **Kind** | The containerlab node type, such as `nokia_srlinux` or `linux`. |
 | **Lab** | A deployment of a topology with a start and end time. |
 | **Node** | One device in a running lab: a container or a pod. |

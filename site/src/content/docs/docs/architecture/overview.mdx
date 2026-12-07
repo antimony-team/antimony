@@ -86,7 +86,7 @@ run/
     clab-<instance name>/     created by containerlab
 ```
 
-When you create a lab, Antimony copies the topology's directory into a new run directory and sets the topology `name` to the lab's **instance name**. containerlab requires unique lab names, so every lab gets one of its own: the topology name in lowercase, with every character other than letters, digits and `-` replaced by `-` and cut to 46 characters, followed by `-` and 12 random hex characters, for example `ospf-multiarea-3f9c2a1b7d4e`. That keeps the name valid for containerlab and, as `c9s-<instance name>`, as a Kubernetes namespace.
+When you create a lab, Antimony copies the topology's directory into a new run directory and sets the topology `name` to the lab's **instance name**. containerlab requires unique lab names, so every lab gets one of its own: `sb-` followed by 12 random hex characters, for example `sb-3f9c2a1b7d4e`. The topology name isn't part of it, so the name is always short and valid for containerlab and, as `c9s-<instance name>`, as a Kubernetes namespace. The lab's page shows its instance name.
 
 Because each lab has its own copy, editing a topology never changes labs that already exist.
 
