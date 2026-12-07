@@ -81,8 +81,6 @@ filesystem:
   run: ./run/
 
 containerlab:
-  schemaUrl: https://raw.githubusercontent.com/srl-labs/containerlab/refs/heads/main/schemas/clab.schema.json
-  schemaFallback: ./data/clab.schema.json
   annotationsSchemaUrl: ""
   annotationsSchemaFallback: ./data/clab.annotations.schema.json
   deviceConfig: ./data/device-config.json
@@ -205,10 +203,10 @@ Both directories are created at startup. If one can't be created or written to, 
 
 ### containerlab
 
+The editor and the server validate topologies against the JSON schema of the containerlab version the server is built with, so a topology that passes the schema is one the server can deploy.
+
 | Key | Default | Description |
 | --- | --- | --- |
-| `schemaUrl` | containerlab's schema on GitHub | Where the server downloads the containerlab JSON schema from at startup. The editor validates topologies against it. |
-| `schemaFallback` | `./data/clab.schema.json` | Local schema used when the download fails. If both fail, the server stops. The Docker image ships this file. |
 | `annotationsSchemaUrl` | `""` | Where the server downloads the schema of the graph annotations from. Empty uses the fallback. |
 | `annotationsSchemaFallback` | `./data/clab.annotations.schema.json` | Local annotations schema. The Docker image ships this file. |
 | `deviceConfig` | `./data/device-config.json` | Device and kind information shown in the editor. The Docker image ships this file. |

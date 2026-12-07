@@ -8,10 +8,12 @@ import (
 	"testing"
 
 	"github.com/santhosh-tekuri/jsonschema/v5"
+	clabschemas "github.com/srl-labs/containerlab/schemas"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/antimony-team/antimony/server/src/clabtypes"
+	"github.com/antimony-team/antimony/server/src/config"
 	"github.com/antimony-team/antimony/server/src/utils"
 )
 
@@ -43,6 +45,14 @@ func requireSchema(t *testing.T, schema *jsonschema.Schema, schemaString *string
 	}
 	require.NoError(t, schema.Validate(map[string]any{requiredField: 1}))
 	assert.Error(t, schema.Validate(map[string]any{}))
+}
+
+func TestCreateService_ServesTheSchemaOfThePinnedContainerlab(t *testing.T) {
+	service := CreateService(&config.AntimonyConfig{
+		Containerlab: config.ClabConfig{AnnotationsSchemaFallback: writeFallback(t)},
+	})
+
+	assert.JSONEq(t, string(clabschemas.Topology()), service.Get())
 }
 
 func TestLoadSchema_UsesTheFallbackWithoutAUrl(t *testing.T) {
@@ -187,11 +197,11 @@ func TestParseAnnotations(t *testing.T) {
 	assert.ErrorIs(t, err, utils.ErrInvalidTopology, "a schema violation")
 }
 
-// parseService validates against the clab schema of the repository.
+// parseService validates against the clab schema of the pinned containerlab version.
 func parseService(t *testing.T) *Service {
 	t.Helper()
 
-	schema, schemaString := loadSchema("", filepath.Join("..", "..", "..", "data", "clab.schema.json"), "clab schema")
+	schema, schemaString := compileSchema(string(clabschemas.Topology()), "clab schema")
 	return &Service{clabSchema: schema, schemaString: schemaString}
 }
 

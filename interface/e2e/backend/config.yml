@@ -27,6 +27,3 @@ database:
 ssh:
   sshHost: 0.0.0.0
   sshPort: 6200
-containerlab:
-  # The bundled schema, so runs don't depend on GitHub being reachable
-  schemaUrl: ""
