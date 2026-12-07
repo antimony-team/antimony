@@ -85,9 +85,10 @@ func FuzzRenameDefinition(f *testing.F) {
 		f.Add(seed, "renamed-1234")
 	}
 
-	// Inputs the fuzzer found: a name with a line break, and a null key
+	// Inputs the fuzzer found: a name with a line break, a null key, and a block name replaced by a tab
 	f.Add("0:", "\n")
 	f.Add("?", "0")
+	f.Add("name: >", "\t")
 
 	f.Fuzz(func(t *testing.T, definition string, name string) {
 		renamed, err := renameDefinition(definition, name)

@@ -31,13 +31,14 @@ func SetMappingValue(mapping *yaml.Node, key string, value string) {
 }
 
 // stringStyle returns how a string is written. yaml.v3 writes a string of line breaks as a block that reads back
-// as an empty string, so strings with line breaks are double-quoted.
+// as an empty string, so strings with line breaks are double-quoted. Any other string fits on one line and loses a
+// block style, since yaml.v3 writes a string that starts with a tab as a block that doesn't read back.
 func stringStyle(value string, style yaml.Style) yaml.Style {
 	if strings.ContainsAny(value, "\r\n") {
 		return yaml.DoubleQuotedStyle
 	}
 
-	return style
+	return style &^ (yaml.LiteralStyle | yaml.FoldedStyle)
 }
 
 // MappingValue returns the value of a key of a YAML mapping, or nil if the mapping doesn't have it.
