@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## Antimony v0.3.0 - Editor Tabs and the containerlab Library
 
 ### General Changes
 
@@ -11,6 +11,7 @@
 - Clicking a collection in the editor opens its overview in a tab, with its topologies and running labs. The arrow next to it still expands it.
 - The editor lists the topologies and files you opened last when no tab is open, and a link to a topology that doesn't exist anymore now says so instead of showing the last open tab.
 - The server now runs containerlab itself instead of its command line tool, for labs on Docker and on Kubernetes with clabernetes. Containerlab's log still shows up in the lab's log, and topologies still can't read the server's environment variables, now on Kubernetes too. Labs on Kubernetes now need [clabernetes 0.11](https://antimony.run/docs/deployment/clabernetes/) or newer.
+- The server image is now based on Alpine instead of containerlab's image, so it no longer contains containerlab's command line tool.
 - The topology schema now comes from the containerlab version the server deploys with, instead of being downloaded from containerlab's `main` branch at startup. The `schemaUrl` and `schemaFallback` settings are gone.
 - The [topology policy](https://antimony.run/docs/deployment/topology-policy/) no longer blocks environment variables such as `${NAME}`, since topologies can't read the server's secrets through them anymore.
 - Destroying a lab on Docker now removes its management network, which used to stay behind and keep its addresses taken. Deployed again, the lab gets the same addresses if they're still free. Deleting a lab removes a network that an earlier version left behind.
