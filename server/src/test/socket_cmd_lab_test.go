@@ -1,6 +1,7 @@
 package test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/antimony-team/antimony/server/src/deployment"
+	"github.com/antimony-team/antimony/server/src/deployment/dummy"
 	"github.com/antimony-team/antimony/server/src/domain/statusmessage"
 	"github.com/antimony-team/antimony/server/src/runtime/instance"
 	"github.com/antimony-team/antimony/server/src/utils/serverlog"
@@ -113,15 +115,19 @@ func TestDeployCommand_SendsProgressAndSuccessStatusMessages(t *testing.T) {
 
 	client.Emit(deployCommand(LabAdminID)).RequireOk(nil)
 
-	// Assert on the set rather than the sequence: socket delivery is not order preserving.
-	messages := CollectPayloads[statusmessage.Message](status, 2)
+	// Assert on the set rather than the sequence: socket delivery is not order preserving, and
+	// the nodes report that they started in between.
+	messages := collectStatusMessagesUntil(t, status, func(messages []statusmessage.Message) bool {
+		return hasStatusMessage(messages, "Deploying lab") &&
+			hasStatusMessage(messages, "Successfully deployed lab")
+	})
 
-	progress := findStatusMessage(t, messages, serverlog.InfoLevel)
-	assert.Contains(t, progress.Content, "Deploying lab")
+	progress := findStatusMessageWith(t, messages, "Deploying lab")
+	assert.Equal(t, serverlog.InfoLevel, progress.Severity)
 	assert.Equal(t, "Runtime", progress.Source)
 
-	success := findStatusMessage(t, messages, serverlog.SuccessLevel)
-	assert.Contains(t, success.Content, "Successfully deployed lab")
+	success := findStatusMessageWith(t, messages, "Successfully deployed lab")
+	assert.Equal(t, serverlog.SuccessLevel, success.Severity)
 	assert.NotEmpty(t, success.ID)
 	assert.False(t, success.Timestamp.IsZero())
 }
@@ -145,7 +151,7 @@ func TestDeployCommand_ClearsTheLastDeployFailedFlag(t *testing.T) {
 func TestDeployCommand_ProviderFailureIsReported(t *testing.T) {
 	h := NewHarness(t)
 
-	h.Provider.DeployFn = func(string, string, deployment.LogFunc) error { return deployment.ErrDummyProvider }
+	h.Provider.DeployFn = func(string, string, deployment.LogFunc) error { return dummy.ErrProvider }
 
 	status := h.Dial("/status-messages", h.Seed.Admin.Token)
 	client := h.Dial("/cmd", h.Seed.Admin.Token)
@@ -179,7 +185,7 @@ func TestDeployCommand_InspectFailureIsReported(t *testing.T) {
 
 	// Deploy succeeds but the follow-up inspection does not.
 	h.Provider.InspectLabFn = func(string, string) ([]deployment.InspectContainer, error) {
-		return nil, deployment.ErrDummyProvider
+		return nil, dummy.ErrProvider
 	}
 
 	client := h.Dial("/cmd", h.Seed.Admin.Token)
@@ -390,7 +396,7 @@ func TestDestroyCommand_ProviderFailureLeavesTheLabFailed(t *testing.T) {
 
 	h.DeployLab(LabAdminID)
 
-	h.Provider.DestroyFn = func(string, string, deployment.LogFunc) error { return deployment.ErrDummyProvider }
+	h.Provider.DestroyFn = func(string, string, deployment.LogFunc) error { return dummy.ErrProvider }
 
 	client := h.Dial("/cmd", h.Seed.Admin.Token)
 
@@ -507,4 +513,52 @@ func requireEventuallyWithin(t *testing.T, timeout time.Duration, condition func
 	}
 
 	t.Fatal(message)
+}
+
+// collectStatusMessagesUntil reads status messages until done is true for the ones read so far.
+func collectStatusMessagesUntil(
+	t *testing.T,
+	client *SocketClient,
+	done func([]statusmessage.Message) bool,
+) []statusmessage.Message {
+	t.Helper()
+
+	var messages []statusmessage.Message
+	for !done(messages) {
+		value, ok := client.NextDataWithin(5 * time.Second)
+		require.Truef(t, ok, "expected more status messages, got %d", len(messages))
+
+		var message statusmessage.Message
+		DecodePayload(t, value, &message)
+		messages = append(messages, message)
+	}
+
+	return messages
+}
+
+func hasStatusMessage(messages []statusmessage.Message, content string) bool {
+	for _, message := range messages {
+		if strings.Contains(message.Content, content) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func findStatusMessageWith(
+	t *testing.T,
+	messages []statusmessage.Message,
+	content string,
+) statusmessage.Message {
+	t.Helper()
+
+	for _, message := range messages {
+		if strings.Contains(message.Content, content) {
+			return message
+		}
+	}
+
+	t.Fatalf("no status message containing %q", content)
+	return statusmessage.Message{}
 }

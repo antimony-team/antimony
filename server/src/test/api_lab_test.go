@@ -14,6 +14,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/antimony-team/antimony/server/src/deployment"
+	"github.com/antimony-team/antimony/server/src/deployment/dummy"
 	"github.com/antimony-team/antimony/server/src/domain/lab"
 	"github.com/antimony-team/antimony/server/src/domain/topology"
 	"github.com/antimony-team/antimony/server/src/runtime/instance"
@@ -963,7 +964,7 @@ func TestDeleteLab_FailedLabCanBeDeleted(t *testing.T) {
 
 	// A deployment that fails leaves the instance in the Failed state, which CanDelete allows
 	// precisely so a broken lab is not stuck forever.
-	h.Provider.DeployFn = func(string, string, deployment.LogFunc) error { return deployment.ErrDummyProvider }
+	h.Provider.DeployFn = func(string, string, deployment.LogFunc) error { return dummy.ErrProvider }
 
 	instanceLab, err := h.LabRepo.GetByUuid(t.Context(), LabAdminID)
 	require.NoError(t, err)
@@ -986,13 +987,13 @@ func TestDeleteLab_FailedLabCanBeDeleted(t *testing.T) {
 func TestDeleteLab_FailedLabIsKeptWhenItCannotBeDestroyed(t *testing.T) {
 	h := NewHarness(t)
 
-	h.Provider.DeployFn = func(string, string, deployment.LogFunc) error { return deployment.ErrDummyProvider }
+	h.Provider.DeployFn = func(string, string, deployment.LogFunc) error { return dummy.ErrProvider }
 
 	instanceLab, err := h.LabRepo.GetByUuid(t.Context(), LabAdminID)
 	require.NoError(t, err)
 	require.Error(t, h.InstanceService.DeployLab(instanceLab))
 
-	h.Provider.DestroyFn = func(string, string, deployment.LogFunc) error { return deployment.ErrDummyProvider }
+	h.Provider.DestroyFn = func(string, string, deployment.LogFunc) error { return dummy.ErrProvider }
 
 	h.DELETE("/labs/"+LabAdminID, h.Seed.Admin.Token).RequireError(http.StatusInternalServerError, -1)
 
@@ -1000,6 +1001,35 @@ func TestDeleteLab_FailedLabIsKeptWhenItCannotBeDestroyed(t *testing.T) {
 	_, err = h.LabRepo.GetByUuid(t.Context(), LabAdminID)
 	require.NoError(t, err)
 	assert.True(t, h.InstanceService.IsRunning(LabAdminID))
+}
+
+func TestDeleteLab_ReleasesTheLabOnTheProvider(t *testing.T) {
+	h := NewHarness(t)
+
+	labRow, err := h.LabRepo.GetByUuid(t.Context(), LabAdminID)
+	require.NoError(t, err)
+
+	h.DELETE("/labs/"+LabAdminID, h.Seed.Admin.Token).RequireOk(nil)
+
+	// What destroying the lab left on the provider, like a management network on Docker, goes with it
+	release := h.Provider.LastCall("Release")
+	require.NotNil(t, release, "the provider must release the deleted lab")
+	assert.Equal(t, labRow.InstanceName, release.Args["instanceName"])
+}
+
+func TestDeleteLab_IsKeptWhenTheProviderCannotReleaseIt(t *testing.T) {
+	h := NewHarness(t)
+
+	h.Provider.ReleaseFn = func(string) error { return dummy.ErrProvider }
+
+	h.DELETE("/labs/"+LabAdminID, h.Seed.Admin.Token).RequireError(http.StatusInternalServerError, -1)
+
+	// Deleting it can be tried again, with the run environment still there
+	_, err := h.LabRepo.GetByUuid(t.Context(), LabAdminID)
+	require.NoError(t, err)
+
+	var runDefinition string
+	assert.NoError(t, h.Storage.ReadRunTopologyDefinition(LabAdminID, &runDefinition))
 }
 
 func TestDeleteLab_UnknownIdIsNotFound(t *testing.T) {

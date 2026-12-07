@@ -49,7 +49,7 @@ type Service struct {
 	storageManager *storage.Manager
 	socketManager  *socket.Manager
 
-	deploymentProvider deployment.DeploymentProvider
+	deploymentProvider deployment.Provider
 
 	labEventBus *utils.EventBus[*lab.Lab]
 
@@ -71,7 +71,7 @@ func CreateService(
 	socketManager *socket.Manager,
 	labEventBus *utils.EventBus[*lab.Lab],
 	statusMessageNamespace *socket.OutputNamespace[statusmessage.Message],
-	deploymentProvider deployment.DeploymentProvider,
+	deploymentProvider deployment.Provider,
 ) *Service {
 	monitor := CreateMonitor(socketManager, deploymentProvider)
 
@@ -624,6 +624,9 @@ func (s *Service) DeployLab(lab *lab.Lab) error {
 				"err", err.Error(),
 			)
 
+			// Before the update, so clients that fetch the topology on it see the failure
+			s.topologyService.SetLastDeployFailed(context.Background(), &lab.Topology, true)
+
 			s.sendLabUpdate(
 				lab, statusmessage.Error(
 					"Runtime", fmt.Sprintf("Failed to get environment for lab '%s'", lab.Name),
@@ -632,8 +635,6 @@ func (s *Service) DeployLab(lab *lab.Lab) error {
 				),
 				nil,
 			)
-
-			s.topologyService.SetLastDeployFailed(context.Background(), &lab.Topology, true)
 
 			s.instancesMutex.Unlock()
 			return utils.ErrAntimony
@@ -774,6 +775,8 @@ func (s *Service) DeployLab(lab *lab.Lab) error {
 		}
 		instance.DataMutex.Unlock()
 
+		s.topologyService.SetLastDeployFailed(context.Background(), &lab.Topology, true)
+
 		s.updateLabAndSendUpdate(
 			lab, instance, InstanceStates.Failed,
 			statusmessage.Error("Runtime",
@@ -782,8 +785,6 @@ func (s *Service) DeployLab(lab *lab.Lab) error {
 			),
 			instance.LogNamespace,
 		)
-
-		s.topologyService.SetLastDeployFailed(context.Background(), &lab.Topology, true)
 		return utils.ErrProvider
 	}
 
@@ -806,6 +807,8 @@ func (s *Service) DeployLab(lab *lab.Lab) error {
 			"err", err.Error(),
 		)
 
+		s.topologyService.SetLastDeployFailed(context.Background(), &lab.Topology, true)
+
 		s.updateLabAndSendUpdate(lab, instance, InstanceStates.Failed,
 			statusmessage.Warning("Runtime",
 				fmt.Sprintf("Failed to inspect lab '%s': %s", lab.Name, err.Error()),
@@ -813,8 +816,6 @@ func (s *Service) DeployLab(lab *lab.Lab) error {
 			),
 			instance.LogNamespace,
 		)
-
-		s.topologyService.SetLastDeployFailed(context.Background(), &lab.Topology, true)
 		return utils.ErrProvider
 	}
 
@@ -860,6 +861,9 @@ func (s *Service) DeployLab(lab *lab.Lab) error {
 		"instance", instance.Name,
 	)
 
+	// Before the update, so clients that fetch the topology on it see the success
+	s.topologyService.SetLastDeployFailed(context.Background(), &lab.Topology, false)
+
 	s.updateLabAndSendUpdate(lab, instance, InstanceStates.Running,
 		statusmessage.Success(
 			"Runtime", fmt.Sprintf("Successfully deployed lab '%s'", lab.Name),
@@ -867,8 +871,6 @@ func (s *Service) DeployLab(lab *lab.Lab) error {
 		),
 		instance.LogNamespace,
 	)
-
-	s.topologyService.SetLastDeployFailed(context.Background(), &lab.Topology, false)
 
 	return nil
 }
@@ -994,6 +996,10 @@ var sshProbe = []string{
 	"admin@localhost", "true",
 }
 
+// sshProbeShell runs the probe through the node's shell, which reports a missing ssh client as exit code 127 itself.
+// The runtimes report a command they can't start differently, Docker as an exit code and Kubernetes as an error.
+var sshProbeShell = []string{"sh", "-c", `command -v ssh >/dev/null || exit 127; exec "$@"`, "sh"}
+
 // waitForNodeStarted blocks until the node's SSH server accepts connections,
 // or until it's clear the node has no SSH server to wait for. It returns
 // ctx.Err() if the context expires first.
@@ -1008,6 +1014,7 @@ func (s *Service) waitForNodeStarted(
 		// Some kinds run their SSH server in a network namespace of their own (e.g., XRd)
 		probe = append([]string{"ip", "netns", "exec", *kindConfig.SSHNamespace}, sshProbe...)
 	}
+	probe = slices.Concat(sshProbeShell, probe)
 
 	for {
 		out, code, err := s.deploymentProvider.Exec(ctx, instanceName, nodeName, probe)
@@ -1643,6 +1650,11 @@ func (s *Service) GetInstanceNode(
 	nodeCopy.Interfaces = slices.Clone(node.Interfaces)
 
 	return nodeCopy, targetInstance.Name, nil
+}
+
+// ReleaseLab removes what destroying the lab left on the provider, such as its management network on Docker.
+func (s *Service) ReleaseLab(lab *lab.Lab) error {
+	return s.deploymentProvider.Release(s.ctx, lab.InstanceName)
 }
 
 func (s *Service) IsRunning(labId string) bool {

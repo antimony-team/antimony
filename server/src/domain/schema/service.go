@@ -12,6 +12,7 @@ import (
 
 	"github.com/charmbracelet/log"
 	"github.com/santhosh-tekuri/jsonschema/v5"
+	clabschemas "github.com/srl-labs/containerlab/schemas"
 	"gopkg.in/yaml.v3"
 
 	"github.com/antimony-team/antimony/server/src/clabtypes"
@@ -29,11 +30,8 @@ type (
 )
 
 func CreateService(config *config.AntimonyConfig) *Service {
-	schema, schemaString := loadSchema(
-		config.Containerlab.SchemaUrl,
-		config.Containerlab.SchemaFallback,
-		"clab schema",
-	)
+	// The topology schema of the containerlab version that deploys the topologies
+	schema, schemaString := compileSchema(string(clabschemas.Topology()), "clab schema")
 	annotationsSchema, annotationsSchemaString := loadSchema(
 		config.Containerlab.AnnotationsSchemaUrl,
 		config.Containerlab.AnnotationsSchemaFallback,
@@ -131,6 +129,10 @@ func loadSchema(url string, fallback string, name string) (*jsonschema.Schema, *
 		schemaString = buf.String()
 	}
 
+	return compileSchema(schemaString, name)
+}
+
+func compileSchema(schemaString string, name string) (*jsonschema.Schema, *string) {
 	compiler := jsonschema.NewCompiler()
 	if err := compiler.AddResource("schema.json", strings.NewReader(schemaString)); err != nil {
 		log.Fatalf("Failed to read %s. Exiting.", name)

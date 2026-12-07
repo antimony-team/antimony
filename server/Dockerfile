@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
-# Alpine-based builder so the cgo parts (gopacket/afpacket) link against musl,
-# matching the clab runtime image below.
+# Alpine-based builder so the cgo parts (gopacket/afpacket) link statically
+# against musl.
 FROM golang:1.26-alpine AS build
 WORKDIR /
 
@@ -20,7 +20,9 @@ RUN CGO_ENABLED=1 go build \
     -ldflags '-linkmode external -extldflags "-static"' \
     -o ./antimony-server
 
-FROM ghcr.io/srl-labs/clab:0.81.0
+# The server deploys with containerlab's library, so the image needs no
+# containerlab of its own. Alpine brings the CA certificates for OIDC and HTTPS.
+FROM alpine:3.24
 WORKDIR /app
 
 COPY data ./data

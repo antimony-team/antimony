@@ -1,7 +1,8 @@
 import {topologyDefinition} from '../fixtures/api';
 import {expect, test} from '../fixtures/test';
-import {graphNodes} from '../helpers/cytoscape';
+import {graphNodes, nodeModelPosition} from '../helpers/cytoscape';
 import {toast} from '../pages/dialogs';
+import {Dock} from '../pages/dock';
 import {EditorPage} from '../pages/editor-page';
 
 /*
@@ -110,7 +111,7 @@ test('edits can be undone and redone', async ({page, createTopology}) => {
   await expect.poll(() => code.text()).toContain('solo:');
 });
 
-test('leaving a topology with unsaved edits asks first', async ({
+test('opening another topology keeps the unsaved edits in their tab', async ({
   page,
   createTopology,
 }) => {
@@ -123,13 +124,180 @@ test('leaving a topology with unsaved edits asks first', async ({
 
   await editor.explorer.expand(first.collection.name);
   await editor.explorer.open(second.name);
-  await editor.editor.discardChanges(false);
-  await expect(editor.editor.title).toHaveText(new RegExp(`${first.name}\\*$`));
-
-  await editor.explorer.open(second.name);
-  await editor.editor.discardChanges(true);
   await editor.editor.waitForTitle(second.name);
   await expect(editor.editor.title).toHaveText(new RegExp(`${second.name}$`));
+
+  await editor.editor.tab(first.name).getByRole('tab').click();
+  await expect(editor.editor.title).toHaveText(new RegExp(`${first.name}\\*$`));
+  expect(await editor.editor.text()).toContain('changed');
+});
+
+test('going back to the editor shows only the tab that was shown', async ({
+  page,
+  createTopology,
+}) => {
+  const first = await createTopology();
+  const second = await createTopology({collection: first.collection});
+  const editor = new EditorPage(page);
+  const dock = new Dock(page);
+  await editor.open(second.id, second.name);
+  await editor.open(first.id, first.name);
+
+  // The file the editor before the tabs opened last, still kept by browsers that used it
+  await page.evaluate(
+    id => localStorage.setItem('sb:last-open-file', JSON.stringify(id)),
+    second.id,
+  );
+  await dock.dashboard.click();
+
+  // Every tab that is shown on the way back
+  await page.evaluate(() => {
+    const shown: string[] = [];
+    Object.assign(window, {shownTabs: shown});
+    new MutationObserver(() => {
+      const title = document.querySelector(
+        '.sb-editor-tab.active .sb-editor-tab-title',
+      )?.textContent;
+      if (title && shown[shown.length - 1] !== title) shown.push(title);
+    }).observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    });
+  });
+
+  await dock.editor.click();
+  await expect(editor.editor.title).toHaveText(new RegExp(`${first.name}$`));
+  await expect(page).toHaveURL(new RegExp(`f=${first.id}$`));
+  expect(
+    await page.evaluate(
+      () => (window as unknown as {shownTabs: string[]}).shownTabs,
+    ),
+  ).toEqual([first.name]);
+});
+
+test('a link to a topology that does not exist says so instead of showing a tab', async ({
+  page,
+  createTopology,
+}) => {
+  const topology = await createTopology();
+  const editor = new EditorPage(page);
+  await editor.open(topology.id, topology.name);
+
+  const missingId = '00000000-0000-4000-8000-000000000000';
+  await page.goto(`/#/editor?f=${missingId}`);
+  await expect(page.getByText('Topology not found')).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`f=${missingId}$`));
+  await expect(
+    editor.editor.tab(topology.name).getByRole('tab'),
+  ).toHaveAttribute('aria-selected', 'false');
+
+  await page.getByRole('button', {name: 'Close', exact: true}).click();
+  await expect(editor.editor.title).toHaveText(new RegExp(`${topology.name}$`));
+  await expect(page).toHaveURL(new RegExp(`f=${topology.id}$`));
+});
+
+test('recently opened topologies can be opened again', async ({
+  page,
+  createTopology,
+}) => {
+  const first = await createTopology();
+  const second = await createTopology({collection: first.collection});
+  const editor = new EditorPage(page);
+  await editor.open(first.id, first.name);
+  await editor.open(second.id, second.name);
+  await editor.editor.closeTab(second.name);
+  await editor.editor.closeTab(first.name);
+
+  await expect(page.getByText('No topology open')).toBeVisible();
+  // The topology opened last comes first
+  const recent = page.getByRole('region', {name: 'Recently opened'});
+  await expect(recent.getByRole('button')).toHaveText([
+    new RegExp(`^network_node${second.name}`),
+    new RegExp(`^network_node${first.name}`),
+  ]);
+
+  await recent.getByRole('button', {name: new RegExp(first.name)}).click();
+  await expect(editor.editor.title).toHaveText(new RegExp(`${first.name}$`));
+});
+
+test('unsaved edits are kept after a reload', async ({
+  page,
+  createTopology,
+}) => {
+  const topology = await createTopology();
+  const editor = new EditorPage(page);
+  await editor.open(topology.id, topology.name);
+  await editor.editor.setText(topologyDefinition(topology.name, ['changed']));
+  await expect(editor.editor.title).toHaveText(
+    new RegExp(`${topology.name}\\*$`),
+  );
+
+  await page.reload();
+  await editor.editor.waitForTitle(topology.name);
+  await expect(editor.editor.title).toHaveText(
+    new RegExp(`${topology.name}\\*$`),
+  );
+  expect(await editor.editor.text()).toContain('changed');
+});
+
+test('each tab shows the layout of its own topology', async ({
+  page,
+  createTopology,
+}) => {
+  // Both topologies have the same nodes, only placed differently
+  const layout = (y: number) =>
+    JSON.stringify({
+      nodeAnnotations: [
+        {id: 'host1', position: {x: 0, y}},
+        {id: 'host2', position: {x: 300, y: 0}},
+      ],
+    });
+  const first = await createTopology({annotations: layout(0)});
+  const second = await createTopology({
+    collection: first.collection,
+    annotations: layout(250),
+  });
+  const editor = new EditorPage(page);
+  await editor.open(first.id, first.name);
+  await editor.explorer.expand(first.collection.name);
+  await editor.explorer.open(second.name);
+  await editor.editor.waitForTitle(second.name);
+  await expect
+    .poll(() => nodeModelPosition(editor.graph.canvas, 'host1'))
+    .toEqual({x: 0, y: 250});
+
+  await editor.editor.tab(first.name).getByRole('tab').click();
+  await editor.editor.waitForTitle(first.name);
+  await expect
+    .poll(() => nodeModelPosition(editor.graph.canvas, 'host1'))
+    .toEqual({x: 0, y: 0});
+});
+
+test('closing a tab with unsaved edits asks first', async ({
+  page,
+  createTopology,
+}) => {
+  const topology = await createTopology();
+  const editor = new EditorPage(page);
+  await editor.open(topology.id, topology.name);
+  await editor.editor.setText(topologyDefinition(topology.name, ['changed']));
+  await expect(editor.editor.title).toHaveText(
+    new RegExp(`${topology.name}\\*$`),
+  );
+
+  await editor.editor.closeTab(topology.name);
+  await editor.editor.discardChanges(false);
+  await expect(editor.editor.tab(topology.name)).toBeVisible();
+
+  await editor.editor.closeTab(topology.name);
+  await editor.editor.discardChanges(true);
+  await expect(editor.editor.tab(topology.name)).toHaveCount(0);
+
+  await editor.explorer.expand(topology.collection.name);
+  await editor.explorer.open(topology.name);
+  await expect(editor.editor.title).toHaveText(new RegExp(`${topology.name}$`));
 });
 
 test.describe('views', () => {

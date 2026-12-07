@@ -52,7 +52,7 @@ func Create(
 	config *config.AntimonyConfig,
 	shellService *shell.Service,
 	instanceService *instance.Service,
-	deploymentProvider deployment.DeploymentProvider,
+	deploymentProvider deployment.Provider,
 ) *Server {
 	return &Server{
 		sshConfig:     &config.SSH,

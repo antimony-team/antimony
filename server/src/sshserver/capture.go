@@ -34,7 +34,7 @@ type (
 	// CaptureService streams the traffic of node interfaces into SSH sessions as pcap. Every interface is only captured
 	// once, no matter how many sessions are watching it, and the capture is stopped when the last of them leaves.
 	CaptureService struct {
-		deploymentProvider deployment.DeploymentProvider
+		deploymentProvider deployment.Provider
 
 		openStreams      map[string]*stream
 		openStreamsMutex sync.Mutex
@@ -70,7 +70,7 @@ type (
 	}
 )
 
-func CreateCaptureService(deploymentProvider deployment.DeploymentProvider) *CaptureService {
+func CreateCaptureService(deploymentProvider deployment.Provider) *CaptureService {
 	return &CaptureService{
 		deploymentProvider: deploymentProvider,
 		openStreams:        make(map[string]*stream),

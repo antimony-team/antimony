@@ -44,7 +44,7 @@ type Service struct {
 
 	socketManager *socket.Manager
 
-	deploymentProvider deployment.DeploymentProvider
+	deploymentProvider deployment.Provider
 
 	controlNamespace *socket.OutputNamespace[shellControlData]
 
@@ -81,7 +81,7 @@ func CreateService(
 	labRepo *lab.Repository,
 	instanceService *instance.Service,
 	socketManager *socket.Manager,
-	deploymentProvider deployment.DeploymentProvider,
+	deploymentProvider deployment.Provider,
 ) *Service {
 	ctx, cancel := context.WithCancel(context.Background())
 

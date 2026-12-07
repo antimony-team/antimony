@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/antimony-team/antimony/server/src/deployment"
+	"github.com/antimony-team/antimony/server/src/deployment/dummy"
 	"github.com/antimony-team/antimony/server/src/domain/lab"
 	"github.com/antimony-team/antimony/server/src/runtime/instance"
 )
@@ -320,10 +320,10 @@ func TestCreateLab_StillRequiresTheOtherFields(t *testing.T) {
 // subscriber list and lost — which would mean that after any restart, expired labs run forever and
 // future labs never start.
 func TestScheduler_RevivedLabsAreQueuedOnStartup(t *testing.T) {
-	h := NewHarness(t, WithScheduler(), WithProvider(func(p *deployment.DummyProvider) {
+	h := NewHarness(t, WithScheduler(), WithProvider(func(p *dummy.Provider) {
 		p.SeedInstance(InstancePastLab,
-			deployment.DummyNode{Name: NodeHost, Kind: "linux"},
-			deployment.DummyNode{Name: NodeSRL, Kind: "nokia_srlinux"},
+			dummy.Node{Name: NodeHost, Kind: "linux"},
+			dummy.Node{Name: NodeSRL, Kind: "nokia_srlinux"},
 		)
 	}))
 

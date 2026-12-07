@@ -41,6 +41,17 @@ type Lab struct {
 	TopologyAnnotations *string
 }
 
+// BeforeSave stores the lab's times in UTC. SQLite keeps times as text in their offset and compares them as text,
+// which only follows the instants when they all have the same offset.
+func (l *Lab) BeforeSave(*gorm.DB) error {
+	l.StartTime = l.StartTime.UTC()
+	if l.EndTime != nil {
+		l.EndTime = new(l.EndTime.UTC())
+	}
+
+	return nil
+}
+
 // LabIn is used to create a lab.
 type LabIn struct {
 	Name      *string    `json:"name"      binding:"required"`
