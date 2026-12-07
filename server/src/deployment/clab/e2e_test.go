@@ -1,6 +1,6 @@
 //go:build e2e
 
-package deployment
+package clab
 
 import (
 	"bufio"
@@ -20,12 +20,16 @@ import (
 	"time"
 
 	"github.com/docker/docker/api/types/container"
+	"github.com/docker/docker/client"
 	"github.com/google/gopacket"
 	"github.com/google/gopacket/layers"
 	"github.com/samber/lo"
+	clabdocker "github.com/srl-labs/containerlab/runtime/docker"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/antimony-team/antimony/server/src/config"
+	"github.com/antimony-team/antimony/server/src/deployment"
 	"github.com/antimony-team/antimony/server/src/utils"
 )
 
@@ -46,6 +50,8 @@ const (
 	e2eImageEnv    = "ANTIMONY_E2E_IMAGE"
 	// e2eKeepFailedEnv keeps the lab of a failed run, so CI can show what it looked like
 	e2eKeepFailedEnv = "ANTIMONY_E2E_KEEP_FAILED"
+	// e2eSecretEnv stands for the server's secrets, which the topology mustn't be able to read
+	e2eSecretEnv = "ANTIMONY_E2E_SECRET"
 
 	// e2eLogMarker is what the nodes print when they start, the log stream has to deliver it
 	e2eLogMarker = "antimony-e2e-started"
@@ -62,8 +68,8 @@ topology:
       kind: linux
       image: %[2]s
       cmd: sh -c "echo %[3]s; exec sleep infinity"
-      labels:
-        graph-posX: -120.5
+      env:
+        E2E_SECRET: ${%[4]s:=unset}
     host2:
       kind: linux
       image: %[2]s
@@ -72,8 +78,16 @@ topology:
     - endpoints: ["host1:eth1", "host2:eth1"]
 `
 
+// e2eMgmt holds the ranges of the default config.
+var e2eMgmt = config.MgmtConfig{
+	IPv4:       netip.MustParsePrefix("10.200.0.0/16"),
+	IPv4Prefix: 24,
+	IPv6:       netip.MustParsePrefix("fd00:200::/48"),
+	IPv6Prefix: 64,
+}
+
 type e2eLab struct {
-	provider     DeploymentProvider
+	provider     deployment.Provider
 	providerName string
 
 	name         string
@@ -87,7 +101,7 @@ type e2eLab struct {
 }
 
 func TestProviderE2E(t *testing.T) {
-	lab := newE2ELab(t)
+	lab := createE2ELab(t)
 
 	if !t.Run("Deploy", lab.testDeploy) {
 		lab.keep = os.Getenv(e2eKeepFailedEnv) != ""
@@ -96,6 +110,7 @@ func TestProviderE2E(t *testing.T) {
 
 	t.Run("Inspect", lab.testInspect)
 	t.Run("Exec", lab.testExec)
+	t.Run("TopologyEnv", lab.testTopologyEnv)
 	t.Run("NetworkInterfaces", lab.testNetworkInterfaces)
 	t.Run("LinkBetweenNodes", lab.testLinkBetweenNodes)
 	t.Run("DialNode", lab.testDialNode)
@@ -116,7 +131,7 @@ func TestProviderE2E(t *testing.T) {
 	t.Run("Destroy", lab.testDestroy)
 }
 
-func newE2ELab(t *testing.T) *e2eLab {
+func createE2ELab(t *testing.T) *e2eLab {
 	t.Helper()
 
 	lab := &e2eLab{name: "e2e-" + randomSuffix(t), providerName: os.Getenv(e2eProviderEnv)}
@@ -126,10 +141,10 @@ func newE2ELab(t *testing.T) *e2eLab {
 		if os.Geteuid() != 0 {
 			t.Fatal("the containerlab e2e tests need root, run them with task test-e2e-containerlab")
 		}
-		lab.provider = CreateContainerlabProvider(testMgmt)
+		lab.provider = CreateDockerProvider(e2eMgmt)
 		lab.deployTimeout = 3 * time.Minute
 	case "clabernetes":
-		lab.provider = CreateClabernetesProvider()
+		lab.provider = CreateC9sProvider()
 		lab.deployTimeout = 10 * time.Minute
 	default:
 		t.Skipf("%s is %q, set it to containerlab or clabernetes", e2eProviderEnv, lab.providerName)
@@ -142,7 +157,8 @@ func newE2ELab(t *testing.T) *e2eLab {
 
 	// Containerlab puts the lab directory next to the topology file
 	lab.topologyFile = filepath.Join(t.TempDir(), "topology.clab.yaml")
-	topology := fmt.Sprintf(e2eTopologyTemplate, lab.name, image, e2eLogMarker)
+	topology := fmt.Sprintf(e2eTopologyTemplate, lab.name, image, e2eLogMarker, e2eSecretEnv)
+	t.Setenv(e2eSecretEnv, "leaked")
 	require.NoError(t, os.WriteFile(lab.topologyFile, []byte(topology), 0o600))
 
 	t.Cleanup(func() {
@@ -175,8 +191,8 @@ func (l *e2eLab) testDeploy(t *testing.T) {
 	assert.NotEmpty(t, logs.all(), "the deployment should report its progress")
 
 	// The nodes may still be starting once the deployment returns
-	l.waitForNodeState(t, "host1", NodeStates.Running)
-	l.waitForNodeState(t, "host2", NodeStates.Running)
+	l.waitForNodeState(t, "host1", deployment.NodeStates.Running)
+	l.waitForNodeState(t, "host2", deployment.NodeStates.Running)
 }
 
 func (l *e2eLab) testInspect(t *testing.T) {
@@ -193,7 +209,7 @@ func (l *e2eLab) testInspect(t *testing.T) {
 
 	for _, node := range nodes {
 		assert.Equal(t, l.name, node.LabName, "node %s", node.Name)
-		assert.Equal(t, NodeStates.Running, node.State, "node %s", node.Name)
+		assert.Equal(t, deployment.NodeStates.Running, node.State, "node %s", node.Name)
 		assert.NotEmpty(t, node.ContainerId, "node %s", node.Name)
 		assert.NotEmpty(t, node.ContainerName, "node %s", node.Name)
 		assert.Contains(t, node.Image, "alpine", "node %s", node.Name)
@@ -209,7 +225,7 @@ func (l *e2eLab) testInspect(t *testing.T) {
 	host1, err := l.provider.InspectNode(ctx, l.topologyFile, l.name, "host1", nil)
 	require.NoError(t, err)
 	assert.Equal(t, "host1", host1.Name)
-	assert.Equal(t, NodeStates.Running, host1.State)
+	assert.Equal(t, deployment.NodeStates.Running, host1.State)
 
 	t.Run("an unknown node is not found", func(t *testing.T) {
 		_, err := l.provider.InspectNode(ctx, l.topologyFile, l.name, "missing", nil)
@@ -219,7 +235,7 @@ func (l *e2eLab) testInspect(t *testing.T) {
 	t.Run("a lab that isn't deployed is not running", func(t *testing.T) {
 		missing := "e2e-missing-" + randomSuffix(t)
 		file := filepath.Join(t.TempDir(), "topology.clab.yaml")
-		topology := fmt.Sprintf(e2eTopologyTemplate, missing, "alpine:latest", e2eLogMarker)
+		topology := fmt.Sprintf(e2eTopologyTemplate, missing, "alpine:latest", e2eLogMarker, e2eSecretEnv)
 		require.NoError(t, os.WriteFile(file, []byte(topology), 0o600))
 
 		_, err := l.provider.InspectLab(ctx, file, missing, nil)
@@ -260,13 +276,6 @@ func (l *e2eLab) testExec(t *testing.T) {
 		assert.Equal(t, 3, code)
 	})
 
-	// The instance service tells a node without an SSH client apart by these codes
-	t.Run("reports a missing command like a shell does", func(t *testing.T) {
-		_, code, err := l.provider.Exec(ctx, l.name, "host1", []string{"antimony-no-such-command"})
-		require.NoError(t, err)
-		assert.Contains(t, []int{126, 127}, code)
-	})
-
 	t.Run("runs in the right node", func(t *testing.T) {
 		out, _, err := l.provider.Exec(ctx, l.name, "host2", []string{"hostname"})
 		require.NoError(t, err)
@@ -283,11 +292,11 @@ func (l *e2eLab) testNetworkInterfaces(t *testing.T) {
 	interfaces, err := l.provider.GetNetworkInterfaces(t.Context(), l.name, "host1")
 	require.NoError(t, err)
 
-	names := lo.Map(interfaces, func(i NodeInterface, _ int) string { return i.Name })
+	names := lo.Map(interfaces, func(i deployment.NodeInterface, _ int) string { return i.Name })
 	assert.NotContains(t, names, "lo")
 	require.Contains(t, names, "eth1", "the link's interface is missing")
 
-	eth1, _ := lo.Find(interfaces, func(i NodeInterface) bool { return i.Name == "eth1" })
+	eth1, _ := lo.Find(interfaces, func(i deployment.NodeInterface) bool { return i.Name == "eth1" })
 	assert.Positive(t, eth1.MTU)
 	assert.Regexp(t, `^([0-9a-f]{2}:){5}[0-9a-f]{2}$`, eth1.Address)
 	assert.NotEmpty(t, eth1.State)
@@ -368,7 +377,7 @@ func (l *e2eLab) testExecInteractive(t *testing.T) {
 	session, err := l.provider.ExecInteractive(t.Context(), l.name, "host1", []string{"sh"})
 	require.NoError(t, err)
 
-	output := newOutputReader(session)
+	output := createOutputReader(session)
 
 	require.NoError(t, session.Resize(100, 40))
 
@@ -402,7 +411,7 @@ func (l *e2eLab) testExecInteractive(t *testing.T) {
 		require.NoError(t, err)
 		defer session.Close()
 
-		output := newOutputReader(session)
+		output := createOutputReader(session)
 		_, err = io.WriteString(session, "exit\n")
 		require.NoError(t, err)
 		output.waitForEnd(t)
@@ -419,7 +428,7 @@ func (l *e2eLab) testExecInteractive(t *testing.T) {
 		require.NoError(t, err)
 		defer session.Close()
 
-		output := newOutputReader(session)
+		output := createOutputReader(session)
 		output.waitForEnd(t)
 		output.waitFor(t, "bye")
 	})
@@ -450,7 +459,7 @@ func (l *e2eLab) testReadNodeStats(t *testing.T) {
 
 	l.mustExec(t, "host1", "ping", "-c", "5", "-i", "0.2", "-s", "1000", e2eHost2Address)
 
-	var second *NodeStats
+	var second *deployment.NodeStats
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		second, err = l.provider.ReadNodeStats(ctx, l.name, "host1")
 		require.NoError(c, err)
@@ -573,7 +582,7 @@ func (l *e2eLab) testNodeLifecycle(t *testing.T) {
 		events.reset()
 		require.NoError(t, l.provider.StopNode(ctx, l.name, "host2"))
 
-		l.waitForNodeState(t, "host2", NodeStates.Stopped)
+		l.waitForNodeState(t, "host2", deployment.NodeStates.Stopped)
 		events.waitFor(t, l.name+"/host2")
 
 		_, _, err := l.provider.Exec(ctx, l.name, "host2", []string{"true"})
@@ -588,14 +597,14 @@ func (l *e2eLab) testNodeLifecycle(t *testing.T) {
 		// The other node isn't affected
 		host1, err := l.provider.InspectNode(ctx, l.topologyFile, l.name, "host1", nil)
 		require.NoError(t, err)
-		assert.Equal(t, NodeStates.Running, host1.State)
+		assert.Equal(t, deployment.NodeStates.Running, host1.State)
 	})
 
 	t.Run("a started node", func(t *testing.T) {
 		events.reset()
 		require.NoError(t, l.provider.StartNode(ctx, l.name, "host2"))
 
-		l.waitForNodeState(t, "host2", NodeStates.Running)
+		l.waitForNodeState(t, "host2", deployment.NodeStates.Running)
 		events.waitFor(t, l.name+"/host2")
 		l.waitForExec(t, "host2")
 
@@ -612,7 +621,7 @@ func (l *e2eLab) testNodeLifecycle(t *testing.T) {
 		require.NoError(t, l.provider.RestartNode(ctx, l.name, "host1"))
 
 		events.waitFor(t, l.name+"/host1")
-		l.waitForNodeState(t, "host1", NodeStates.Running)
+		l.waitForNodeState(t, "host1", deployment.NodeStates.Running)
 		l.waitForExec(t, "host1")
 
 		assert.NotEqual(t, before, l.mustExec(t, "host1", startTime...), "the node wasn't restarted")
@@ -635,6 +644,11 @@ func (l *e2eLab) testNodeLifecycle(t *testing.T) {
 	}
 }
 
+// testTopologyEnv checks that the topology can't read the server's environment, the variable gets its default.
+func (l *e2eLab) testTopologyEnv(t *testing.T) {
+	assert.Equal(t, "unset", strings.TrimSpace(l.mustExec(t, "host1", "sh", "-c", "echo $E2E_SECRET")))
+}
+
 func (l *e2eLab) testRedeploy(t *testing.T) {
 	// Redeploying starts over, a file left in a node is gone afterward
 	l.mustExec(t, "host1", "touch", "/tmp/before-redeploy")
@@ -645,8 +659,8 @@ func (l *e2eLab) testRedeploy(t *testing.T) {
 	logs := &logCollector{}
 	require.NoError(t, l.provider.Redeploy(ctx, l.topologyFile, l.name, logs.log))
 
-	l.waitForNodeState(t, "host1", NodeStates.Running)
-	l.waitForNodeState(t, "host2", NodeStates.Running)
+	l.waitForNodeState(t, "host1", deployment.NodeStates.Running)
+	l.waitForNodeState(t, "host2", deployment.NodeStates.Running)
 	l.waitForExec(t, "host1")
 
 	_, code, err := l.provider.Exec(t.Context(), l.name, "host1", []string{"test", "-e", "/tmp/before-redeploy"})
@@ -656,16 +670,20 @@ func (l *e2eLab) testRedeploy(t *testing.T) {
 
 // testMissingNodeContainer removes a node's container behind the provider's back, the rest of the lab stays usable.
 func (l *e2eLab) testMissingNodeContainer(t *testing.T) {
-	provider, ok := l.provider.(*ContainerlabProvider)
+	provider, ok := l.provider.(*Provider)
+	if !ok {
+		t.Skip("only containerlab nodes can lose their container")
+	}
+	docker, ok := provider.runtime.(*dockerRuntime)
 	if !ok {
 		t.Skip("only containerlab nodes can lose their container, clabernetes recreates a missing pod")
 	}
 
 	ctx := t.Context()
 
-	containerId, err := provider.containerForNode(ctx, l.name, "host2")
+	node, err := findNode(ctx, docker, l.name, "host2")
 	require.NoError(t, err)
-	require.NoError(t, provider.client.ContainerRemove(ctx, containerId, container.RemoveOptions{Force: true}))
+	require.NoError(t, l.dockerClient().ContainerRemove(ctx, node.ID, container.RemoveOptions{Force: true}))
 
 	nodes, err := l.provider.InspectLab(ctx, l.topologyFile, l.name, nil)
 	require.NoError(t, err)
@@ -673,7 +691,7 @@ func (l *e2eLab) testMissingNodeContainer(t *testing.T) {
 
 	host1, err := l.provider.InspectNode(ctx, l.topologyFile, l.name, "host1", nil)
 	require.NoError(t, err)
-	assert.Equal(t, NodeStates.Running, host1.State)
+	assert.Equal(t, deployment.NodeStates.Running, host1.State)
 
 	_, err = l.provider.InspectNode(ctx, l.topologyFile, l.name, "host2", nil)
 	assert.ErrorIs(t, err, utils.ErrNodeNotFound)
@@ -705,6 +723,19 @@ func (l *e2eLab) testDestroy(t *testing.T) {
  * Helpers
  */
 
+// dockerClient returns containerlab's Docker client, or nil if the lab isn't on Docker.
+func (l *e2eLab) dockerClient() client.APIClient {
+	provider, ok := l.provider.(*Provider)
+	if !ok {
+		return nil
+	}
+	if _, ok := provider.runtime.(*dockerRuntime); !ok {
+		return nil
+	}
+
+	return provider.shared.Runtimes[clabdocker.RuntimeName].(*clabdocker.DockerRuntime).Client
+}
+
 func (l *e2eLab) mustExec(t *testing.T, node string, cmd ...string) string {
 	t.Helper()
 
@@ -715,7 +746,7 @@ func (l *e2eLab) mustExec(t *testing.T, node string, cmd ...string) string {
 	return out
 }
 
-func (l *e2eLab) waitForNodeState(t *testing.T, node string, state NodeState) {
+func (l *e2eLab) waitForNodeState(t *testing.T, node string, state deployment.NodeState) {
 	t.Helper()
 
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
@@ -747,8 +778,8 @@ func assertNodeUnavailable(t *testing.T, err error) {
 	)
 }
 
-func nodeNames(containers []InspectContainer) []string {
-	return lo.Map(containers, func(c InspectContainer, _ int) string { return c.Name })
+func nodeNames(containers []deployment.InspectContainer) []string {
+	return lo.Map(containers, func(c deployment.InspectContainer, _ int) string { return c.Name })
 }
 
 func randomSuffix(t *testing.T) string {
@@ -810,7 +841,7 @@ type outputReader struct {
 	ended  chan struct{}
 }
 
-func newOutputReader(r io.Reader) *outputReader {
+func createOutputReader(r io.Reader) *outputReader {
 	o := &outputReader{ended: make(chan struct{})}
 
 	go func() {

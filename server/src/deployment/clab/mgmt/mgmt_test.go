@@ -1,16 +1,17 @@
-package deployment
+package mgmt
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 
+	cerrdefs "github.com/containerd/errdefs"
 	"github.com/docker/docker/api/types/network"
 	"github.com/docker/docker/client"
 	"github.com/stretchr/testify/assert"
@@ -23,8 +24,8 @@ import (
 /*
  * The management networks of the labs.
  *
- * Every lab gets a Docker network of its own before containerlab deploys it. The fake rejects subnets that overlap
- * a network it knows, like Docker does.
+ * Every lab on Docker gets a network of its own before containerlab deploys it, which is removed when the lab is
+ * destroyed. The fake rejects subnets that overlap a network it knows, like Docker does.
  */
 
 // testMgmt holds the ranges of the default config
@@ -45,9 +46,10 @@ type fakeNetworks struct {
 	created   map[string]network.CreateOptions
 	removed   []string
 	createErr error
+	removeErr error
 }
 
-func newFakeNetworks(taken ...string) *fakeNetworks {
+func createFakeNetworks(taken ...string) *fakeNetworks {
 	networks := &fakeNetworks{created: map[string]network.CreateOptions{}}
 	for _, subnet := range taken {
 		networks.taken = append(networks.taken, netip.MustParsePrefix(subnet))
@@ -85,11 +87,42 @@ func (d *fakeNetworks) NetworkCreate(
 	return network.CreateResponse{ID: name}, nil
 }
 
+func (d *fakeNetworks) NetworkInspect(
+	_ context.Context,
+	name string,
+	_ network.InspectOptions,
+) (network.Inspect, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	options, ok := d.created[name]
+	if !ok {
+		return network.Inspect{}, fmt.Errorf("network %s not found: %w", name, cerrdefs.ErrNotFound)
+	}
+
+	return network.Inspect{Name: name, IPAM: *options.IPAM}, nil
+}
+
 func (d *fakeNetworks) NetworkRemove(_ context.Context, name string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
+	if d.removeErr != nil {
+		return d.removeErr
+	}
+
+	options, ok := d.created[name]
+	if !ok {
+		return fmt.Errorf("network %s not found: %w", name, cerrdefs.ErrNotFound)
+	}
+
+	for _, ipam := range options.IPAM.Config {
+		subnet := netip.MustParsePrefix(ipam.Subnet)
+		d.taken = slices.DeleteFunc(d.taken, func(taken netip.Prefix) bool { return taken == subnet })
+	}
+	delete(d.created, name)
 	d.removed = append(d.removed, name)
+
 	return nil
 }
 
@@ -100,22 +133,6 @@ func writeTopology(t *testing.T, definition string) string {
 	require.NoError(t, os.WriteFile(topologyFile, []byte(definition), 0o600))
 
 	return topologyFile
-}
-
-// writeTopologyWithMgmtNetwork writes a topology that already has its management network, so deploying it only
-// runs containerlab.
-func writeTopologyWithMgmtNetwork(t *testing.T) string {
-	t.Helper()
-
-	return writeTopology(t, "name: demo\nmgmt:\n  network: demo\ntopology:\n  nodes: {}\n")
-}
-
-// withoutAntimonyLines drops the lines Antimony writes to the lab log itself, such as the ones about the management
-// network, and keeps containerlab's output.
-func withoutAntimonyLines(lines []string) []string {
-	return slices.DeleteFunc(lines, func(line string) bool {
-		return strings.Contains(line, " SERV ")
-	})
 }
 
 func readMgmt(t *testing.T, topologyFile string) map[string]any {
@@ -144,14 +161,13 @@ func TestNthSubnet_ReturnsTheNetworksOfTheRangeInOrder(t *testing.T) {
 	assert.Equal(t, "fd00:200:0:3::/64", nthSubnet(ipv6, 64, 3).String())
 }
 
-func TestContainerlabDeploy_GivesTheLabAManagementNetworkOfItsOwn(t *testing.T) {
-	clab := newFakeClab(t)
-	networks := newFakeNetworks()
-	provider := &ContainerlabProvider{client: networks, mgmt: testMgmt}
+func TestEnsureMgmtNetwork_GivesTheLabAManagementNetworkOfItsOwn(t *testing.T) {
+	networks := createFakeNetworks()
+	allocator := &Allocator{client: networks, ranges: testMgmt}
 	logs := &logCollector{}
 	topologyFile := writeTopology(t, "# The lab\nname: demo\ntopology:\n  nodes: {}\n")
 
-	require.NoError(t, provider.Deploy(context.Background(), topologyFile, "demo", logs.log))
+	require.NoError(t, allocator.Ensure(context.Background(), topologyFile, "demo", logs.log))
 
 	require.Contains(t, networks.created, "demo")
 	assert.Equal(t, map[string]any{
@@ -159,7 +175,6 @@ func TestContainerlabDeploy_GivesTheLabAManagementNetworkOfItsOwn(t *testing.T) 
 		"ipv4-subnet": "10.200.0.0/24",
 		"ipv6-subnet": "fd00:200::/64",
 	}, readMgmt(t, topologyFile))
-	assert.Equal(t, []string{"deploy -t " + topologyFile}, clab.calls(t))
 
 	content, err := os.ReadFile(topologyFile)
 	require.NoError(t, err)
@@ -169,29 +184,30 @@ func TestContainerlabDeploy_GivesTheLabAManagementNetworkOfItsOwn(t *testing.T) 
 	assert.Contains(t, logs.all()[0], "Created auto assigned management network")
 }
 
-func TestContainerlabDeploy_SkipsSubnetsOtherNetworksUse(t *testing.T) {
-	newFakeClab(t)
-	networks := newFakeNetworks("10.200.0.0/24", "10.200.1.0/25", "fd00:200:0:2::/64")
-	provider := &ContainerlabProvider{client: networks, mgmt: testMgmt}
+func TestEnsureMgmtNetwork_SkipsSubnetsOtherNetworksUse(t *testing.T) {
+	networks := createFakeNetworks("10.200.0.0/24", "10.200.1.0/25", "fd00:200:0:2::/64")
+	allocator := &Allocator{client: networks, ranges: testMgmt}
 	topologyFile := writeTopology(t, "name: demo\n")
 
-	require.NoError(t, provider.Deploy(context.Background(), topologyFile, "demo", nil))
+	require.NoError(t, allocator.Ensure(context.Background(), topologyFile, "demo", nil))
 
 	mgmt := readMgmt(t, topologyFile)
 	assert.Equal(t, "10.200.3.0/24", mgmt["ipv4-subnet"])
 	assert.Equal(t, "fd00:200:0:3::/64", mgmt["ipv6-subnet"])
 }
 
-func TestContainerlabDeploy_LabsDeployedAtTheSameTimeGetDifferentNetworks(t *testing.T) {
-	newFakeClab(t)
-	networks := newFakeNetworks()
-	provider := &ContainerlabProvider{client: networks, mgmt: testMgmt}
+func TestEnsureMgmtNetwork_LabsDeployedAtTheSameTimeGetDifferentNetworks(t *testing.T) {
+	networks := createFakeNetworks()
+	allocator := &Allocator{client: networks, ranges: testMgmt}
 	topologyFiles := []string{writeTopology(t, "name: one\n"), writeTopology(t, "name: two\n")}
 
 	var wg sync.WaitGroup
 	for i, topologyFile := range topologyFiles {
 		wg.Go(func() {
-			assert.NoError(t, provider.Deploy(context.Background(), topologyFile, []string{"one", "two"}[i], nil))
+			assert.NoError(
+				t,
+				allocator.Ensure(context.Background(), topologyFile, []string{"one", "two"}[i], nil),
+			)
 		})
 	}
 	wg.Wait()
@@ -199,14 +215,13 @@ func TestContainerlabDeploy_LabsDeployedAtTheSameTimeGetDifferentNetworks(t *tes
 	assert.NotEqual(t, readMgmt(t, topologyFiles[0])["ipv4-subnet"], readMgmt(t, topologyFiles[1])["ipv4-subnet"])
 }
 
-func TestContainerlabDeploy_KeepsAManagementNetworkSetInTheTopology(t *testing.T) {
-	newFakeClab(t)
-	networks := newFakeNetworks()
-	provider := &ContainerlabProvider{client: networks, mgmt: testMgmt}
+func TestEnsureMgmtNetwork_KeepsAManagementNetworkSetInTheTopology(t *testing.T) {
+	networks := createFakeNetworks()
+	allocator := &Allocator{client: networks, ranges: testMgmt}
 	logs := &logCollector{}
 	topologyFile := writeTopology(t, "name: demo\nmgmt:\n  network: custom\n  ipv4-subnet: 172.100.100.0/24\n")
 
-	require.NoError(t, provider.Deploy(context.Background(), topologyFile, "demo", logs.log))
+	require.NoError(t, allocator.Ensure(context.Background(), topologyFile, "demo", logs.log))
 
 	assert.Empty(t, networks.created)
 	assert.Equal(t, map[string]any{"network": "custom", "ipv4-subnet": "172.100.100.0/24"}, readMgmt(t, topologyFile))
@@ -216,41 +231,26 @@ func TestContainerlabDeploy_KeepsAManagementNetworkSetInTheTopology(t *testing.T
 	assert.Contains(t, logs.all()[0], "network=custom")
 }
 
-func TestContainerlabDeploy_KeepsOtherManagementSettings(t *testing.T) {
-	newFakeClab(t)
-	provider := &ContainerlabProvider{client: newFakeNetworks(), mgmt: testMgmt}
+func TestEnsureMgmtNetwork_KeepsOtherManagementSettings(t *testing.T) {
+	allocator := &Allocator{client: createFakeNetworks(), ranges: testMgmt}
 	topologyFile := writeTopology(t, "name: demo\nmgmt:\n  mtu: 9000\n")
 
-	require.NoError(t, provider.Deploy(context.Background(), topologyFile, "demo", nil))
+	require.NoError(t, allocator.Ensure(context.Background(), topologyFile, "demo", nil))
 
 	mgmt := readMgmt(t, topologyFile)
 	assert.Equal(t, 9000, mgmt["mtu"])
 	assert.Equal(t, "demo", mgmt["network"])
 }
 
-func TestContainerlabRedeploy_GivesALabWithoutOneAManagementNetwork(t *testing.T) {
-	clab := newFakeClab(t)
-	networks := newFakeNetworks()
-	provider := &ContainerlabProvider{client: networks, mgmt: testMgmt}
-	topologyFile := writeTopology(t, "name: demo\n")
-
-	require.NoError(t, provider.Redeploy(context.Background(), topologyFile, "demo", nil))
-
-	assert.Contains(t, networks.created, "demo")
-	assert.Equal(t, []string{"redeploy -t " + topologyFile}, clab.calls(t))
-}
-
-func TestContainerlabDeploy_FailsWhenNoManagementNetworkIsLeft(t *testing.T) {
-	clab := newFakeClab(t)
-	networks := newFakeNetworks("10.200.0.0/16")
-	provider := &ContainerlabProvider{client: networks, mgmt: testMgmt}
+func TestEnsureMgmtNetwork_FailsWhenNoManagementNetworkIsLeft(t *testing.T) {
+	networks := createFakeNetworks("10.200.0.0/16")
+	allocator := &Allocator{client: networks, ranges: testMgmt}
 	logs := &logCollector{}
 	topologyFile := writeTopology(t, "name: demo\n")
 
-	err := provider.Deploy(context.Background(), topologyFile, "demo", logs.log)
+	err := allocator.Ensure(context.Background(), topologyFile, "demo", logs.log)
 
 	require.ErrorContains(t, err, "no free management network left in 10.200.0.0/16")
-	assert.Empty(t, clab.calls(t))
 	assert.Nil(t, readMgmt(t, topologyFile))
 
 	require.Len(t, logs.all(), 1)
@@ -258,27 +258,42 @@ func TestContainerlabDeploy_FailsWhenNoManagementNetworkIsLeft(t *testing.T) {
 	assert.Contains(t, logs.all()[0], "no free management network left")
 }
 
-func TestContainerlabDeploy_ReportsOtherDockerErrorsRightAway(t *testing.T) {
-	clab := newFakeClab(t)
-	networks := newFakeNetworks()
+func TestEnsureMgmtNetwork_ReportsOtherDockerErrorsRightAway(t *testing.T) {
+	networks := createFakeNetworks()
 	networks.createErr = errors.New("permission denied")
-	provider := &ContainerlabProvider{client: networks, mgmt: testMgmt}
+	allocator := &Allocator{client: networks, ranges: testMgmt}
 	logs := &logCollector{}
 
-	err := provider.Deploy(context.Background(), writeTopology(t, "name: demo\n"), "demo", logs.log)
+	err := allocator.Ensure(context.Background(), writeTopology(t, "name: demo\n"), "demo", logs.log)
 
 	require.ErrorContains(t, err, "permission denied")
-	assert.Empty(t, clab.calls(t))
 	require.Len(t, logs.all(), 1)
 	assert.Contains(t, logs.all()[0], "Failed to create management network")
 }
 
-func TestContainerlabDeploy_FailsForATopologyThatIsNoMapping(t *testing.T) {
-	clab := newFakeClab(t)
-	provider := &ContainerlabProvider{client: newFakeNetworks(), mgmt: testMgmt}
+func TestEnsureMgmtNetwork_FailsForATopologyThatIsNoMapping(t *testing.T) {
+	allocator := &Allocator{client: createFakeNetworks(), ranges: testMgmt}
 
-	err := provider.Deploy(context.Background(), writeTopology(t, "- demo\n"), "demo", nil)
+	err := allocator.Ensure(context.Background(), writeTopology(t, "- demo\n"), "demo", nil)
 
 	require.Error(t, err)
-	assert.Empty(t, clab.calls(t))
+}
+
+type logCollector struct {
+	mu    sync.Mutex
+	lines []string
+}
+
+func (c *logCollector) log(line string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.lines = append(c.lines, line)
+}
+
+func (c *logCollector) all() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return append([]string{}, c.lines...)
 }

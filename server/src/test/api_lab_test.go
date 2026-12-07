@@ -14,6 +14,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/antimony-team/antimony/server/src/deployment"
+	"github.com/antimony-team/antimony/server/src/deployment/dummy"
 	"github.com/antimony-team/antimony/server/src/domain/lab"
 	"github.com/antimony-team/antimony/server/src/domain/topology"
 	"github.com/antimony-team/antimony/server/src/runtime/instance"
@@ -963,7 +964,7 @@ func TestDeleteLab_FailedLabCanBeDeleted(t *testing.T) {
 
 	// A deployment that fails leaves the instance in the Failed state, which CanDelete allows
 	// precisely so a broken lab is not stuck forever.
-	h.Provider.DeployFn = func(string, string, deployment.LogFunc) error { return deployment.ErrDummyProvider }
+	h.Provider.DeployFn = func(string, string, deployment.LogFunc) error { return dummy.ErrProvider }
 
 	instanceLab, err := h.LabRepo.GetByUuid(t.Context(), LabAdminID)
 	require.NoError(t, err)
@@ -986,13 +987,13 @@ func TestDeleteLab_FailedLabCanBeDeleted(t *testing.T) {
 func TestDeleteLab_FailedLabIsKeptWhenItCannotBeDestroyed(t *testing.T) {
 	h := NewHarness(t)
 
-	h.Provider.DeployFn = func(string, string, deployment.LogFunc) error { return deployment.ErrDummyProvider }
+	h.Provider.DeployFn = func(string, string, deployment.LogFunc) error { return dummy.ErrProvider }
 
 	instanceLab, err := h.LabRepo.GetByUuid(t.Context(), LabAdminID)
 	require.NoError(t, err)
 	require.Error(t, h.InstanceService.DeployLab(instanceLab))
 
-	h.Provider.DestroyFn = func(string, string, deployment.LogFunc) error { return deployment.ErrDummyProvider }
+	h.Provider.DestroyFn = func(string, string, deployment.LogFunc) error { return dummy.ErrProvider }
 
 	h.DELETE("/labs/"+LabAdminID, h.Seed.Admin.Token).RequireError(http.StatusInternalServerError, -1)
 

@@ -1,4 +1,4 @@
-package deployment
+package mgmt
 
 import (
 	"context"
@@ -8,25 +8,44 @@ import (
 	"os"
 	"strings"
 
+	cerrdefs "github.com/containerd/errdefs"
 	"github.com/docker/docker/api/types/network"
+	"github.com/docker/docker/client"
 	"gopkg.in/yaml.v3"
 
+	"github.com/antimony-team/antimony/server/src/config"
+	"github.com/antimony-team/antimony/server/src/deployment"
 	"github.com/antimony-team/antimony/server/src/utils"
 	"github.com/antimony-team/antimony/server/src/utils/serverlog"
 )
 
-type mgmtNetwork struct {
-	ipv4 netip.Prefix
-	ipv6 netip.Prefix
+// Subnets are the subnets of a lab's management network.
+type Subnets struct {
+	IPv4 netip.Prefix
+	IPv6 netip.Prefix
 }
 
-// ensureMgmtNetwork assigns the lab a management network of its own, unless its topology already defines one. The
+// Allocator gives every lab on Docker a management network of its own, taken from the configured ranges. Containerlab
+// has no way to allocate them from a range.
+type Allocator struct {
+	// client is containerlab's Docker client
+	client client.APIClient
+	// ranges holds the ranges the management networks of the labs are taken from
+	ranges config.MgmtConfig
+}
+
+// CreateAllocator creates an allocator that creates the management networks with the Docker client.
+func CreateAllocator(client client.APIClient, ranges config.MgmtConfig) *Allocator {
+	return &Allocator{client: client, ranges: ranges}
+}
+
+// Ensure assigns the lab a management network of its own, unless its topology already defines one. The
 // network is created in Docker and written into the topology, containerlab then uses the existing network.
-func (p *ContainerlabProvider) ensureMgmtNetwork(
+func (a *Allocator) Ensure(
 	ctx context.Context,
 	topologyFile string,
 	instanceName string,
-	onLog LogFunc,
+	onLog deployment.LogFunc,
 ) error {
 	definition, err := os.ReadFile(topologyFile)
 	if err != nil {
@@ -61,12 +80,11 @@ func (p *ContainerlabProvider) ensureMgmtNetwork(
 	}
 	root := document.Content[0]
 
-	// A network in the topology was set by an admin or created by an earlier deployment
 	if hasMgmtNetwork(root, instanceName, onLog) {
 		return nil
 	}
 
-	mgmt, err := p.createMgmtNetwork(ctx, instanceName)
+	mgmt, err := a.createNetwork(ctx, instanceName)
 	if err != nil {
 		onLog.Log(serverlog.CreateAntimonyLog(
 			serverlog.ErrorLevel,
@@ -81,8 +99,8 @@ func (p *ContainerlabProvider) ensureMgmtNetwork(
 		serverlog.InfoLevel,
 		"Created auto assigned management network",
 		"network", instanceName,
-		"ipv4", mgmt.ipv4.String(),
-		"ipv6", mgmt.ipv6.String(),
+		"ipv4", mgmt.IPv4.String(),
+		"ipv6", mgmt.IPv6.String(),
 	))
 
 	setMgmtNetwork(root, instanceName, mgmt)
@@ -94,7 +112,7 @@ func (p *ContainerlabProvider) ensureMgmtNetwork(
 
 	if err != nil {
 		// The network would otherwise block its subnets without the topology knowing about it
-		_ = p.client.NetworkRemove(ctx, instanceName)
+		_ = a.client.NetworkRemove(ctx, instanceName)
 
 		onLog.Log(serverlog.CreateAntimonyLog(
 			serverlog.ErrorLevel,
@@ -109,33 +127,59 @@ func (p *ContainerlabProvider) ensureMgmtNetwork(
 	return nil
 }
 
-// createMgmtNetwork creates the lab's management network with the first subnets of the ranges that Docker accepts.
-// Docker rejects subnets that overlap any other network, so deploys that run at the same time can't get the same one.
-func (p *ContainerlabProvider) createMgmtNetwork(ctx context.Context, instanceName string) (mgmtNetwork, error) {
-	count := 1 << (p.mgmt.IPv4Prefix - p.mgmt.IPv4.Bits())
+// Network returns the subnets of a lab's management network, which it creates if the lab doesn't have one yet.
+func (a *Allocator) Network(ctx context.Context, instanceName string) (Subnets, error) {
+	existing, err := a.client.NetworkInspect(ctx, instanceName, network.InspectOptions{})
+	if cerrdefs.IsNotFound(err) {
+		return a.createNetwork(ctx, instanceName)
+	}
+	if err != nil {
+		return Subnets{}, err
+	}
 
+	var subnets Subnets
+	for _, ipam := range existing.IPAM.Config {
+		if prefix, err := netip.ParsePrefix(ipam.Subnet); err == nil {
+			if prefix.Addr().Is4() {
+				subnets.IPv4 = prefix
+			} else {
+				subnets.IPv6 = prefix
+			}
+		}
+	}
+	if !subnets.IPv4.IsValid() {
+		return Subnets{}, fmt.Errorf("management network %s has no IPv4 subnet", instanceName)
+	}
+
+	return subnets, nil
+}
+
+// createNetwork creates the lab's management network with the first subnets of the ranges that Docker accepts. Docker
+// rejects subnets that overlap any other network, so deploys that run at the same time can't get the same one.
+func (a *Allocator) createNetwork(ctx context.Context, instanceName string) (Subnets, error) {
+	count := 1 << (a.ranges.IPv4Prefix - a.ranges.IPv4.Bits())
 	for i := range count {
-		candidate := mgmtNetwork{
-			ipv4: nthSubnet(p.mgmt.IPv4, p.mgmt.IPv4Prefix, i),
-			ipv6: nthSubnet(p.mgmt.IPv6, p.mgmt.IPv6Prefix, i),
+		subnets := Subnets{
+			IPv4: nthSubnet(a.ranges.IPv4, a.ranges.IPv4Prefix, i),
+			IPv6: nthSubnet(a.ranges.IPv6, a.ranges.IPv6Prefix, i),
 		}
 
-		_, err := p.client.NetworkCreate(ctx, instanceName, network.CreateOptions{
+		_, err := a.client.NetworkCreate(ctx, instanceName, network.CreateOptions{
 			EnableIPv6: new(true),
 			IPAM: &network.IPAM{Config: []network.IPAMConfig{
-				{Subnet: candidate.ipv4.String()},
-				{Subnet: candidate.ipv6.String()},
+				{Subnet: subnets.IPv4.String()},
+				{Subnet: subnets.IPv6.String()},
 			}},
 		})
 		if err == nil {
-			return candidate, nil
+			return subnets, nil
 		}
 		if !isPoolOverlap(err) {
-			return mgmtNetwork{}, err
+			return Subnets{}, err
 		}
 	}
 
-	return mgmtNetwork{}, fmt.Errorf("no free management network left in %s", p.mgmt.IPv4)
+	return Subnets{}, fmt.Errorf("no free management network left in %s", a.ranges.IPv4)
 }
 
 // isPoolOverlap reports whether Docker rejected a network because a subnet overlaps another network.
@@ -155,7 +199,7 @@ func nthSubnet(pool netip.Prefix, bits int, n int) netip.Prefix {
 
 // hasMgmtNetwork reports whether the topology defines the network or a subnet of its management network.
 // If a mgmt network is specified, it will be logged using the onLog function.
-func hasMgmtNetwork(root *yaml.Node, instanceName string, onLog LogFunc) bool {
+func hasMgmtNetwork(root *yaml.Node, instanceName string, onLog deployment.LogFunc) bool {
 	mgmt := utils.MappingValue(root, "mgmt")
 	if mgmt == nil || mgmt.Kind != yaml.MappingNode {
 		return false
@@ -198,7 +242,7 @@ func hasMgmtNetwork(root *yaml.Node, instanceName string, onLog LogFunc) bool {
 }
 
 // setMgmtNetwork writes the management network into the topology. Other keys of the mgmt block stay.
-func setMgmtNetwork(root *yaml.Node, instanceName string, mgmt mgmtNetwork) {
+func setMgmtNetwork(root *yaml.Node, instanceName string, mgmt Subnets) {
 	mgmtNode := utils.MappingValue(root, "mgmt")
 	if mgmtNode == nil {
 		mgmtNode = &yaml.Node{}
@@ -209,6 +253,6 @@ func setMgmtNetwork(root *yaml.Node, instanceName string, mgmt mgmtNetwork) {
 	}
 
 	utils.SetMappingValue(mgmtNode, "network", instanceName)
-	utils.SetMappingValue(mgmtNode, "ipv4-subnet", mgmt.ipv4.String())
-	utils.SetMappingValue(mgmtNode, "ipv6-subnet", mgmt.ipv6.String())
+	utils.SetMappingValue(mgmtNode, "ipv4-subnet", mgmt.IPv4.String())
+	utils.SetMappingValue(mgmtNode, "ipv6-subnet", mgmt.IPv6.String())
 }

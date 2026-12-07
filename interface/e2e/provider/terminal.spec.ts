@@ -35,6 +35,13 @@ test('a terminal runs a shell in the node', async ({page, api, createLab}) => {
   await labView.drawer.button('Open terminal').click();
   const terminal = new TerminalDialog(page);
   await expect(terminal.tab('host1')).toBeVisible();
+  // The shell drops what is typed while it sets up its terminal, right after it printed its first prompt. Once an
+  // Enter gets another prompt, it reads what is typed.
+  await expect(async () => {
+    await terminal.type('');
+    await page.keyboard.press('Enter');
+    await expect(terminal.screen).toContainText(/#[\s\S]*#/, {timeout: 500});
+  }).toPass();
 
   const run = async (command: string) => {
     await terminal.type(command);

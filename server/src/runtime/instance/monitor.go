@@ -16,7 +16,7 @@ import (
 
 type Monitor struct {
 	socketManager      *socket.Manager
-	deploymentProvider deployment.DeploymentProvider
+	deploymentProvider deployment.Provider
 
 	monitoredNodes      map[string]monitoredNode
 	monitoredNodesMutex sync.Mutex
@@ -46,7 +46,7 @@ type monitoredNode struct {
 
 func CreateMonitor(
 	socketManager *socket.Manager,
-	deploymentProvider deployment.DeploymentProvider,
+	deploymentProvider deployment.Provider,
 ) *Monitor {
 	return &Monitor{
 		socketManager:      socketManager,

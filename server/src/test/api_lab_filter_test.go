@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/antimony-team/antimony/server/src/deployment"
+	"github.com/antimony-team/antimony/server/src/deployment/dummy"
 	"github.com/antimony-team/antimony/server/src/runtime/instance"
 )
 
@@ -356,7 +357,7 @@ func TestLabFilter_StateFilterAcceptsSeveralStates(t *testing.T) {
 func TestLabFilter_StateFilterMatchesFailedLabs(t *testing.T) {
 	h := NewHarness(t)
 
-	h.Provider.DeployFn = func(string, string, deployment.LogFunc) error { return deployment.ErrDummyProvider }
+	h.Provider.DeployFn = func(string, string, deployment.LogFunc) error { return dummy.ErrProvider }
 
 	instanceLab, err := h.LabRepo.GetByUuid(t.Context(), LabAdminID)
 	require.NoError(t, err)

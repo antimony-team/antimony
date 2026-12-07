@@ -10,7 +10,7 @@ import (
 	"github.com/google/gopacket"
 )
 
-type DeploymentProvider interface {
+type Provider interface {
 	Deploy(
 		ctx context.Context,
 		topologyFile string,
@@ -32,13 +32,13 @@ type DeploymentProvider interface {
 		onLog LogFunc,
 	) error
 
-	// InspectLabs returns a list of [InspectContainer] of all currently running labs indexed by their instance names.
+	// InspectLabs inspects multiple labs and returns a list of [InspectContainer] of all currently running labs indexed by their instance names.
 	InspectLabs(
 		ctx context.Context,
 		onLog LogFunc,
 	) (map[string][]InspectContainer, error)
 
-	// InspectLabs returns a list of [InspectContainer] for all nodes in a specific lab.
+	// InspectLab inspects a lab and returns a list of [InspectContainer] for all nodes in a specific lab.
 	InspectLab(
 		ctx context.Context,
 		topologyFile string,
@@ -46,7 +46,7 @@ type DeploymentProvider interface {
 		onLog LogFunc,
 	) ([]InspectContainer, error)
 
-	// InspectLabs returns an [InspectContainer] for a specific node in a lab.
+	// InspectNode inspects a single node and returns an [InspectContainer] for a specific node in a lab.
 	InspectNode(
 		ctx context.Context,
 		topologyFile string,
@@ -132,8 +132,8 @@ func (f LogFunc) Log(msg string) {
 	}
 }
 
-// ShellExecSession is an interactive session in a node. Close may be called more than once and from another goroutine
-// than Resize, so neither may panic once the session is closed.
+// ShellExecSession is an interactive session inside a node. Close may be called more than once and from another
+// goroutine than Resize, so neither may panic once the session is closed.
 type ShellExecSession interface {
 	io.ReadWriteCloser
 	Resize(cols uint, rows uint) error

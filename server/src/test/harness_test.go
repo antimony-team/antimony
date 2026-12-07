@@ -21,6 +21,7 @@ import (
 	"github.com/antimony-team/antimony/server/src/auth"
 	"github.com/antimony-team/antimony/server/src/config"
 	"github.com/antimony-team/antimony/server/src/deployment"
+	"github.com/antimony-team/antimony/server/src/deployment/dummy"
 	"github.com/antimony-team/antimony/server/src/domain/collection"
 	"github.com/antimony-team/antimony/server/src/domain/device"
 	"github.com/antimony-team/antimony/server/src/domain/lab"
@@ -70,10 +71,10 @@ type Harness struct {
 	Storage  *storage.Manager
 	Auth     *auth.Manager
 	Sockets  *socket.Manager
-	Provider *deployment.DummyProvider
+	Provider *dummy.Provider
 
 	// Runtime is the provider the services run on, Provider unless WithRuntimeProvider replaced it
-	Runtime deployment.DeploymentProvider
+	Runtime deployment.Provider
 
 	LabEventBus *utils.EventBus[*lab.Lab]
 
@@ -136,8 +137,8 @@ type harnessOptions struct {
 	withScheduler bool
 	devMode       bool
 
-	configureProvider func(*deployment.DummyProvider)
-	runtimeProvider   deployment.DeploymentProvider
+	configureProvider func(*dummy.Provider)
+	runtimeProvider   deployment.Provider
 }
 
 // HarnessOption customises the harness before any service is constructed.
@@ -238,13 +239,13 @@ func WithSSHEnabled(enabled bool) HarnessOption {
 
 // WithProvider configures the DummyProvider before any service is built. This matters because
 // instance.CreateService runs its revive pass during construction.
-func WithProvider(configure func(*deployment.DummyProvider)) HarnessOption {
+func WithProvider(configure func(*dummy.Provider)) HarnessOption {
 	return func(o *harnessOptions) { o.configureProvider = configure }
 }
 
 // WithScheduler starts the lab scheduler loop, stopping it again when the test ends.
 // WithRuntimeProvider runs the services on a real provider instead of the dummy, which is then not used.
-func WithRuntimeProvider(provider deployment.DeploymentProvider) HarnessOption {
+func WithRuntimeProvider(provider deployment.Provider) HarnessOption {
 	return func(o *harnessOptions) { o.runtimeProvider = provider }
 }
 
@@ -368,14 +369,14 @@ func NewHarness(t *testing.T, options ...HarnessOption) *Harness {
 		authManager    = auth.CreateManager(cfg)
 		socketManager  = socket.CreateManager(authManager)
 		storageManager = storage.CreateManager(cfg, opts.devMode)
-		provider       = deployment.CreateDummyProvider()
+		provider       = dummy.CreateProvider()
 	)
 
 	if opts.configureProvider != nil {
 		opts.configureProvider(provider)
 	}
 
-	var runtimeProvider deployment.DeploymentProvider = provider
+	var runtimeProvider deployment.Provider = provider
 	if opts.runtimeProvider != nil {
 		runtimeProvider = opts.runtimeProvider
 	}

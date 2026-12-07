@@ -1,4 +1,4 @@
-package deployment
+package stats
 
 import (
 	"bufio"
@@ -44,24 +44,18 @@ const (
 	firstSampleTimeout = 10 * time.Second
 )
 
-// podRef holds information to identify a node's name.
-type podRef struct {
-	instanceName string
-	nodeName     string
-}
-
 // streamingFunc runs cmd inside the node container of the given pod and returns
-// its stdout. The clabernetes provider supplies this from its exec client.
+// its stdout. The clabernetes runtime supplies this from its exec stream.
 type streamingFunc func(ctx context.Context, instanceName string, nodeName string, cmd []string, w io.Writer) error
 
-// remoteSampler collects stat samples by running a script inside the node container.
+// RemoteSampler collects stat samples by running a script inside the node container.
 // With cgroup v2 and Docker's default private cgroup namespace, /sys/fs/cgroup
 // inside the container is the container's own cgroup, so the script reads the
 // same files the local sampler does.
-type remoteSampler struct {
+type RemoteSampler struct {
 	streamStarter streamingFunc
 
-	streams      map[podRef]*nodeStream
+	streams      map[NodeRef]*nodeStream
 	streamsMutex sync.Mutex
 }
 
@@ -78,13 +72,13 @@ type nodeStream struct {
 	done     bool
 }
 
-func createRemoteSampler(streamStarter streamingFunc) *remoteSampler {
-	return &remoteSampler{streamStarter: streamStarter, streams: make(map[podRef]*nodeStream)}
+func CreateRemoteSampler(streamStarter streamingFunc) *RemoteSampler {
+	return &RemoteSampler{streamStarter: streamStarter, streams: make(map[NodeRef]*nodeStream)}
 }
 
 // Sample returns the most recent sample for the node, starting its stream on
 // first use. It only blocks while waiting for the very first sample.
-func (r *remoteSampler) Sample(ctx context.Context, ref podRef) (statsSample, error) {
+func (r *RemoteSampler) Sample(ctx context.Context, ref NodeRef) (statsSample, error) {
 	ns := r.streamFor(ref)
 
 	select {
@@ -92,7 +86,7 @@ func (r *remoteSampler) Sample(ctx context.Context, ref podRef) (statsSample, er
 	case <-ctx.Done():
 		return statsSample{}, ctx.Err()
 	case <-time.After(firstSampleTimeout):
-		return statsSample{}, fmt.Errorf("no stats received from %s/%s yet", ref.instanceName, ref.nodeName)
+		return statsSample{}, fmt.Errorf("no stats received from %s/%s yet", ref.InstanceName, ref.NodeName)
 	}
 
 	ns.mu.Lock()
@@ -110,7 +104,7 @@ func (r *remoteSampler) Sample(ctx context.Context, ref podRef) (statsSample, er
 	return ns.latest, nil
 }
 
-func (r *remoteSampler) streamFor(ref podRef) *nodeStream {
+func (r *RemoteSampler) streamFor(ref NodeRef) *nodeStream {
 	r.streamsMutex.Lock()
 	defer r.streamsMutex.Unlock()
 
@@ -130,7 +124,7 @@ func (r *remoteSampler) streamFor(ref podRef) *nodeStream {
 
 // run owns one node's stream: it feeds samples into ns and stops itself when
 // the stream ends or nobody has read a sample for streamIdleTimeout.
-func (r *remoteSampler) run(ctx context.Context, ref podRef, ns *nodeStream) {
+func (r *RemoteSampler) run(ctx context.Context, ref NodeRef, ns *nodeStream) {
 	defer func() {
 		ns.mu.Lock()
 		ns.done = true
@@ -171,7 +165,7 @@ func (r *remoteSampler) run(ctx context.Context, ref podRef, ns *nodeStream) {
 
 	pr, pw := io.Pipe()
 	go func() {
-		err := r.streamStarter(ctx, ref.instanceName, ref.nodeName, []string{"sh", "-c", remoteSampleScript}, pw)
+		err := r.streamStarter(ctx, ref.InstanceName, ref.NodeName, []string{"sh", "-c", remoteSampleScript}, pw)
 		_ = pw.CloseWithError(err)
 	}()
 

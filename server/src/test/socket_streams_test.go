@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/antimony-team/antimony/server/src/deployment"
+	"github.com/antimony-team/antimony/server/src/deployment/dummy"
 	"github.com/antimony-team/antimony/server/src/domain/statusmessage"
 	"github.com/antimony-team/antimony/server/src/runtime/instance"
 	"github.com/antimony-team/antimony/server/src/socket"
@@ -178,7 +179,7 @@ func TestSocketStreams_MonitorStopsWatchingAFailedNode(t *testing.T) {
 
 	// Once the stats read starts failing the monitor drops the node from its list.
 	h.Provider.SetStatsFn(func(string, string) (*deployment.NodeStats, error) {
-		return nil, deployment.ErrDummyProvider
+		return nil, dummy.ErrProvider
 	})
 
 	h.Provider.ResetCalls()

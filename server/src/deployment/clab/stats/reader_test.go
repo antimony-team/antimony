@@ -1,4 +1,4 @@
-package deployment
+package stats
 
 import (
 	"context"
@@ -10,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/antimony-team/antimony/server/src/deployment"
 )
 
 const procStat = `cpu  100 20 30 400 5 0 6 0 0 0
@@ -207,7 +209,7 @@ func (f *fakeSampler) Sample(context.Context, string) (statsSample, error) {
 }
 
 func TestStatsReader_TheFirstSampleHasNoRates(t *testing.T) {
-	reader := CreateStatsReader[string](&fakeSampler{samples: []statsSample{{
+	reader := CreateReader[string](&fakeSampler{samples: []statsSample{{
 		cpuNs: 1000, systemNs: 10000, onlineCPUs: 2, memUsage: 5, memLimit: 10,
 		net: map[string][2]uint64{"eth1": {100, 200}},
 	}}})
@@ -218,7 +220,7 @@ func TestStatsReader_TheFirstSampleHasNoRates(t *testing.T) {
 	assert.Zero(t, stats.CPUUsagePercent)
 	assert.Equal(t, uint64(5), stats.MemoryUsage)
 	assert.Equal(t, uint64(10), stats.MemoryLimit)
-	assert.Equal(t, NodeInterfaceStats{RxBytes: 100, TxBytes: 200}, stats.Interfaces["eth1"])
+	assert.Equal(t, deployment.NodeInterfaceStats{RxBytes: 100, TxBytes: 200}, stats.Interfaces["eth1"])
 }
 
 func TestStatsReader_RatesFollowFromTheLastSample(t *testing.T) {
@@ -226,7 +228,7 @@ func TestStatsReader_RatesFollowFromTheLastSample(t *testing.T) {
 		{cpuNs: 1000, systemNs: 10000, onlineCPUs: 2, net: map[string][2]uint64{"eth1": {100, 200}}},
 		{cpuNs: 2000, systemNs: 20000, onlineCPUs: 2, net: map[string][2]uint64{"eth1": {2100, 4200}, "eth2": {5, 5}}},
 	}}
-	reader := CreateStatsReader[string](sampler)
+	reader := CreateReader[string](sampler)
 
 	_, err := reader.Read(t.Context(), "node", "key")
 	require.NoError(t, err)
@@ -241,7 +243,7 @@ func TestStatsReader_RatesFollowFromTheLastSample(t *testing.T) {
 	assert.InDelta(t, 20.0, stats.CPUUsagePercent, 0.001)
 	assert.InDelta(t, 1000, stats.Interfaces["eth1"].RxBps, 10)
 	assert.InDelta(t, 2000, stats.Interfaces["eth1"].TxBps, 20)
-	assert.Equal(t, NodeInterfaceStats{RxBytes: 5, TxBytes: 5}, stats.Interfaces["eth2"],
+	assert.Equal(t, deployment.NodeInterfaceStats{RxBytes: 5, TxBytes: 5}, stats.Interfaces["eth2"],
 		"a new interface has no rates yet")
 }
 
@@ -250,7 +252,7 @@ func TestStatsReader_AFailedSampleForgetsTheNode(t *testing.T) {
 		{cpuNs: 1000, systemNs: 10000, onlineCPUs: 1},
 		{cpuNs: 2000, systemNs: 20000, onlineCPUs: 1},
 	}}
-	reader := CreateStatsReader[string](sampler)
+	reader := CreateReader[string](sampler)
 
 	_, err := reader.Read(t.Context(), "node", "key")
 	require.NoError(t, err)
@@ -274,7 +276,7 @@ func TestStatsReader_ResetCountersHaveNoRates(t *testing.T) {
 		{cpuNs: 100, systemNs: 20000, onlineCPUs: 1, net: map[string][2]uint64{"eth1": {10, 20}}},
 		{cpuNs: 1100, systemNs: 30000, onlineCPUs: 1, net: map[string][2]uint64{"eth1": {2010, 4020}}},
 	}}
-	reader := CreateStatsReader[string](sampler)
+	reader := CreateReader[string](sampler)
 
 	_, err := reader.Read(t.Context(), "node", "key")
 	require.NoError(t, err)
@@ -283,7 +285,7 @@ func TestStatsReader_ResetCountersHaveNoRates(t *testing.T) {
 	stats, err := reader.Read(t.Context(), "node", "key")
 	require.NoError(t, err)
 	assert.Zero(t, stats.CPUUsagePercent)
-	assert.Equal(t, NodeInterfaceStats{RxBytes: 10, TxBytes: 20}, stats.Interfaces["eth1"])
+	assert.Equal(t, deployment.NodeInterfaceStats{RxBytes: 10, TxBytes: 20}, stats.Interfaces["eth1"])
 
 	reader.nodeCache["node"].Timestamp = time.Now().Add(-2 * time.Second)
 

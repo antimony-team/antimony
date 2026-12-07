@@ -1,4 +1,4 @@
-package deployment
+package dummy
 
 import (
 	"context"
@@ -13,13 +13,14 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/antimony-team/antimony/server/src/deployment"
 	"github.com/antimony-team/antimony/server/src/utils"
 )
 
-// ErrDummyProvider is returned by the parts of the dummy that have no meaningful test double.
-var ErrDummyProvider = errors.New("dummy provider: not supported")
+// ErrProvider is returned by the parts of the dummy that have no meaningful test double.
+var ErrProvider = errors.New("dummy provider: not supported")
 
-// DummyProvider is a programmable DeploymentProvider that deploys nothing and keeps all lab state in
+// Provider is a programmable deployment.Provider that deploys nothing and keeps all lab state in
 // memory. It backs the Go test suite and can be selected with `deployment.provider: dummy` to run the
 // server without containerlab or clabernetes, e.g. for end-to-end tests of the interface.
 //
@@ -31,13 +32,13 @@ var ErrDummyProvider = errors.New("dummy provider: not supported")
 // it is handed, so deploying a seeded topology yields that topology's real node names without the
 // test having to restate them. StartNode/StopNode/RestartNode mutate that state and the Inspect*
 // methods read it back, which is what makes node-command transitions observable.
-type DummyProvider struct {
+type Provider struct {
 	mu sync.Mutex
 
-	calls []DummyProviderCall
+	calls []ProviderCall
 
 	// instances maps an instance name to its nodes, keyed by node name.
-	instances map[string]map[string]*DummyNode
+	instances map[string]map[string]*Node
 
 	// listener is the callback captured from RegisterListener.
 	listener func(instanceName string, nodeName string)
@@ -47,10 +48,10 @@ type DummyProvider struct {
 	containerLogs map[string]func(data string)
 
 	// shells holds the sessions handed out by ExecInteractive, keyed by "<instanceName>/<nodeName>".
-	shells map[string]*DummyShellSession
+	shells map[string]*ShellSession
 
 	// DeployStates is the state newly deployed nodes are reported in. Defaults to Running.
-	DeployStates NodeState
+	DeployStates deployment.NodeState
 
 	// Optional behaviour that makes the dummy more realistic when the server runs with it (see
 	// CreateProvider). The zero values keep it instant and silent, which the Go test suite relies on.
@@ -69,50 +70,50 @@ type DummyProvider struct {
 	// These are read by service goroutines (the monitor polls ReadNodeStats every second, startup
 	// listeners call Exec), so they are guarded by the same mutex as the rest of the dummy and are
 	// set through the SetXxx helpers rather than assigned directly.
-	DeployFn          func(topologyFile, instanceName string, onLog LogFunc) error
-	RedeployFn        func(topologyFile, instanceName string, onLog LogFunc) error
-	DestroyFn         func(topologyFile, instanceName string, onLog LogFunc) error
-	InspectLabsFn     func() (map[string][]InspectContainer, error)
-	InspectLabFn      func(topologyFile, instanceName string) ([]InspectContainer, error)
-	InspectNodeFn     func(topologyFile, instanceName, nodeName string) (InspectContainer, error)
+	DeployFn          func(topologyFile, instanceName string, onLog deployment.LogFunc) error
+	RedeployFn        func(topologyFile, instanceName string, onLog deployment.LogFunc) error
+	DestroyFn         func(topologyFile, instanceName string, onLog deployment.LogFunc) error
+	InspectLabsFn     func() (map[string][]deployment.InspectContainer, error)
+	InspectLabFn      func(topologyFile, instanceName string) ([]deployment.InspectContainer, error)
+	InspectNodeFn     func(topologyFile, instanceName, nodeName string) (deployment.InspectContainer, error)
 	ExecFn            func(instanceName, nodeName string, cmd []string) (string, int, error)
-	ExecInteractiveFn func(instanceName, nodeName string, cmd []string) (ShellExecSession, error)
+	ExecInteractiveFn func(instanceName, nodeName string, cmd []string) (deployment.ShellExecSession, error)
 	DialNodeFn        func(instanceName, nodeName string, port int) (net.Conn, error)
 	StartNodeFn       func(instanceName, nodeName string) error
 	StopNodeFn        func(instanceName, nodeName string) error
 	RestartNodeFn     func(instanceName, nodeName string) error
-	StreamLogsFn      func(instanceName, nodeName string, onLog LogFunc) error
-	InterfacesFn      func(instanceName, nodeName string) ([]NodeInterface, error)
-	StatsFn           func(instanceName, nodeName string) (*NodeStats, error)
+	StreamLogsFn      func(instanceName, nodeName string, onLog deployment.LogFunc) error
+	InterfacesFn      func(instanceName, nodeName string) ([]deployment.NodeInterface, error)
+	StatsFn           func(instanceName, nodeName string) (*deployment.NodeStats, error)
 	// OpenCaptureFn also gets the context, so a test can see an opening being canceled.
-	OpenCaptureFn func(ctx context.Context, instanceName, nodeName, interfaceName string) (CaptureSource, error)
+	OpenCaptureFn func(ctx context.Context, instanceName, nodeName, interfaceName string) (deployment.CaptureSource, error)
 }
 
-// DummyNode is one node in the dummy provider's world.
-type DummyNode struct {
+// Node is one node in the dummy provider's world.
+type Node struct {
 	Name          string
 	Kind          string
 	Image         string
-	State         NodeState
+	State         deployment.NodeState
 	ContainerId   string
 	ContainerName string
 	IPv4          string
 	IPv6          string
 }
 
-// DummyProviderCall is a single recorded provider invocation.
-type DummyProviderCall struct {
+// ProviderCall is a single recorded provider invocation.
+type ProviderCall struct {
 	Method string
 	Args   map[string]any
 }
 
-func CreateDummyProvider() *DummyProvider {
-	return &DummyProvider{
-		calls:         make([]DummyProviderCall, 0),
-		instances:     make(map[string]map[string]*DummyNode),
+func CreateProvider() *Provider {
+	return &Provider{
+		calls:         make([]ProviderCall, 0),
+		instances:     make(map[string]map[string]*Node),
 		containerLogs: make(map[string]func(string)),
-		shells:        make(map[string]*DummyShellSession),
-		DeployStates:  NodeStates.Running,
+		shells:        make(map[string]*ShellSession),
+		DeployStates:  deployment.NodeStates.Running,
 	}
 }
 
@@ -121,18 +122,18 @@ func CreateDummyProvider() *DummyProvider {
  */
 
 // Calls returns a copy of every recorded provider call, in order.
-func (p *DummyProvider) Calls() []DummyProviderCall {
+func (p *Provider) Calls() []ProviderCall {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	out := make([]DummyProviderCall, len(p.calls))
+	out := make([]ProviderCall, len(p.calls))
 	copy(out, p.calls)
 
 	return out
 }
 
 // CallCount reports how many times a method was invoked.
-func (p *DummyProvider) CallCount(method string) int {
+func (p *Provider) CallCount(method string) int {
 	count := 0
 	for _, call := range p.Calls() {
 		if call.Method == method {
@@ -144,7 +145,7 @@ func (p *DummyProvider) CallCount(method string) int {
 }
 
 // LastCall returns the most recent invocation of a method, or nil if it was never called.
-func (p *DummyProvider) LastCall(method string) *DummyProviderCall {
+func (p *Provider) LastCall(method string) *ProviderCall {
 	calls := p.Calls()
 	for i := len(calls) - 1; i >= 0; i-- {
 		if calls[i].Method == method {
@@ -156,21 +157,21 @@ func (p *DummyProvider) LastCall(method string) *DummyProviderCall {
 }
 
 // WasCalled reports whether a method was invoked at least once.
-func (p *DummyProvider) WasCalled(method string) bool {
+func (p *Provider) WasCalled(method string) bool {
 	return p.CallCount(method) > 0
 }
 
 // ResetCalls clears the call log without touching the node state. Useful to assert on what happened
 // after a particular point in a test.
-func (p *DummyProvider) ResetCalls() {
+func (p *Provider) ResetCalls() {
 	p.mu.Lock()
-	p.calls = make([]DummyProviderCall, 0)
+	p.calls = make([]ProviderCall, 0)
 	p.mu.Unlock()
 }
 
 // SeedInstance registers an instance as already deployed, without going through Deploy. This is how
 // tests set up the world that instance.reviveInstances discovers on startup.
-func (p *DummyProvider) SeedInstance(instanceName string, nodes ...DummyNode) {
+func (p *Provider) SeedInstance(instanceName string, nodes ...Node) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -178,7 +179,7 @@ func (p *DummyProvider) SeedInstance(instanceName string, nodes ...DummyNode) {
 }
 
 // SetNodeState changes a node's reported state, as an external event would.
-func (p *DummyProvider) SetNodeState(instanceName, nodeName string, state NodeState) {
+func (p *Provider) SetNodeState(instanceName, nodeName string, state deployment.NodeState) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -189,7 +190,7 @@ func (p *DummyProvider) SetNodeState(instanceName, nodeName string, state NodeSt
 }
 
 // Node returns a copy of a node's current state, or nil if the dummy has never heard of it.
-func (p *DummyProvider) Node(instanceName, nodeName string) *DummyNode {
+func (p *Provider) Node(instanceName, nodeName string) *Node {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -203,7 +204,7 @@ func (p *DummyProvider) Node(instanceName, nodeName string) *DummyNode {
 
 // FireNodeEvent invokes the callback captured from RegisterListener, simulating a container event
 // pushed by the deployment backend. It reports whether a listener was registered.
-func (p *DummyProvider) FireNodeEvent(instanceName string, nodeName string) bool {
+func (p *Provider) FireNodeEvent(instanceName string, nodeName string) bool {
 	p.mu.Lock()
 	listener := p.listener
 	p.mu.Unlock()
@@ -219,7 +220,7 @@ func (p *DummyProvider) FireNodeEvent(instanceName string, nodeName string) bool
 
 // PushContainerLog feeds a line into the callback captured from StreamContainerLogs. It reports
 // whether a stream was registered for that node.
-func (p *DummyProvider) PushContainerLog(instanceName, nodeName, line string) bool {
+func (p *Provider) PushContainerLog(instanceName, nodeName, line string) bool {
 	p.mu.Lock()
 	onLog := p.containerLogs[instanceName+"/"+nodeName]
 	p.mu.Unlock()
@@ -234,7 +235,7 @@ func (p *DummyProvider) PushContainerLog(instanceName, nodeName, line string) bo
 }
 
 // Shell returns the interactive session handed out for a node, or nil if none was opened.
-func (p *DummyProvider) Shell(instanceName, nodeName string) *DummyShellSession {
+func (p *Provider) Shell(instanceName, nodeName string) *ShellSession {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -242,36 +243,36 @@ func (p *DummyProvider) Shell(instanceName, nodeName string) *DummyShellSession 
 }
 
 // SetStatsFn replaces the ReadNodeStats behaviour. Safe to call while the monitor is polling.
-func (p *DummyProvider) SetStatsFn(fn func(instanceName, nodeName string) (*NodeStats, error)) {
+func (p *Provider) SetStatsFn(fn func(instanceName, nodeName string) (*deployment.NodeStats, error)) {
 	p.mu.Lock()
 	p.StatsFn = fn
 	p.mu.Unlock()
 }
 
 // SetOpenCaptureFn replaces the OpenCapture behaviour. Safe to call while the dummy is in use.
-func (p *DummyProvider) SetOpenCaptureFn(
-	fn func(ctx context.Context, instanceName, nodeName, interfaceName string) (CaptureSource, error),
+func (p *Provider) SetOpenCaptureFn(
+	fn func(ctx context.Context, instanceName, nodeName, interfaceName string) (deployment.CaptureSource, error),
 ) {
 	p.mu.Lock()
 	p.OpenCaptureFn = fn
 	p.mu.Unlock()
 }
 
-func (p *DummyProvider) openCaptureFn() func(context.Context, string, string, string) (CaptureSource, error) {
+func (p *Provider) openCaptureFn() func(context.Context, string, string, string) (deployment.CaptureSource, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
 	return p.OpenCaptureFn
 }
 
-func (p *DummyProvider) execFn() func(string, string, []string) (string, int, error) {
+func (p *Provider) execFn() func(string, string, []string) (string, int, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
 	return p.ExecFn
 }
 
-func (p *DummyProvider) statsFn() func(string, string) (*NodeStats, error) {
+func (p *Provider) statsFn() func(string, string) (*deployment.NodeStats, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -279,14 +280,14 @@ func (p *DummyProvider) statsFn() func(string, string) (*NodeStats, error) {
 }
 
 /*
- * DeploymentProvider implementation.
+ * deployment.DeploymentProvider implementation.
  */
 
-func (p *DummyProvider) Deploy(
+func (p *Provider) Deploy(
 	ctx context.Context,
 	topologyFile string,
 	instanceName string,
-	onLog LogFunc,
+	onLog deployment.LogFunc,
 ) error {
 	p.record("Deploy", map[string]any{"topologyFile": topologyFile, "instanceName": instanceName})
 
@@ -297,11 +298,11 @@ func (p *DummyProvider) Deploy(
 	return p.deployDefault(ctx, topologyFile, instanceName, onLog, "Deploying")
 }
 
-func (p *DummyProvider) Redeploy(
+func (p *Provider) Redeploy(
 	ctx context.Context,
 	topologyFile string,
 	instanceName string,
-	onLog LogFunc,
+	onLog deployment.LogFunc,
 ) error {
 	p.record("Redeploy", map[string]any{"topologyFile": topologyFile, "instanceName": instanceName})
 
@@ -312,11 +313,11 @@ func (p *DummyProvider) Redeploy(
 	return p.deployDefault(ctx, topologyFile, instanceName, onLog, "Redeploying")
 }
 
-func (p *DummyProvider) Destroy(
+func (p *Provider) Destroy(
 	_ context.Context,
 	topologyFile string,
 	instanceName string,
-	onLog LogFunc,
+	onLog deployment.LogFunc,
 ) error {
 	p.record("Destroy", map[string]any{"topologyFile": topologyFile, "instanceName": instanceName})
 
@@ -333,10 +334,10 @@ func (p *DummyProvider) Destroy(
 	return nil
 }
 
-func (p *DummyProvider) InspectLabs(
+func (p *Provider) InspectLabs(
 	_ context.Context,
-	_ LogFunc,
-) (map[string][]InspectContainer, error) {
+	_ deployment.LogFunc,
+) (map[string][]deployment.InspectContainer, error) {
 	p.record("InspectLabs", map[string]any{})
 
 	if p.InspectLabsFn != nil {
@@ -346,7 +347,7 @@ func (p *DummyProvider) InspectLabs(
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	out := make(map[string][]InspectContainer, len(p.instances))
+	out := make(map[string][]deployment.InspectContainer, len(p.instances))
 	for instanceName := range p.instances {
 		out[instanceName] = p.containersLocked(instanceName)
 	}
@@ -354,12 +355,12 @@ func (p *DummyProvider) InspectLabs(
 	return out, nil
 }
 
-func (p *DummyProvider) InspectLab(
+func (p *Provider) InspectLab(
 	_ context.Context,
 	topologyFile string,
 	instanceName string,
-	_ LogFunc,
-) ([]InspectContainer, error) {
+	_ deployment.LogFunc,
+) ([]deployment.InspectContainer, error) {
 	p.record("InspectLab", map[string]any{"topologyFile": topologyFile, "instanceName": instanceName})
 
 	if p.InspectLabFn != nil {
@@ -370,19 +371,19 @@ func (p *DummyProvider) InspectLab(
 	defer p.mu.Unlock()
 
 	if _, ok := p.instances[instanceName]; !ok {
-		return nil, fmt.Errorf("%w: instance %q is not deployed", ErrDummyProvider, instanceName)
+		return nil, fmt.Errorf("%w: instance %q is not deployed", ErrProvider, instanceName)
 	}
 
 	return p.containersLocked(instanceName), nil
 }
 
-func (p *DummyProvider) InspectNode(
+func (p *Provider) InspectNode(
 	_ context.Context,
 	topologyFile string,
 	instanceName string,
 	nodeName string,
-	_ LogFunc,
-) (InspectContainer, error) {
+	_ deployment.LogFunc,
+) (deployment.InspectContainer, error) {
 	p.record("InspectNode", map[string]any{
 		"topologyFile": topologyFile,
 		"instanceName": instanceName,
@@ -398,15 +399,15 @@ func (p *DummyProvider) InspectNode(
 
 	node := p.nodeLocked(instanceName, nodeName)
 	if node == nil {
-		return InspectContainer{}, fmt.Errorf(
-			"%w: node %q not found in instance %q", ErrDummyProvider, nodeName, instanceName,
+		return deployment.InspectContainer{}, fmt.Errorf(
+			"%w: node %q not found in instance %q", ErrProvider, nodeName, instanceName,
 		)
 	}
 
 	return p.containerLocked(instanceName, node), nil
 }
 
-func (p *DummyProvider) Exec(
+func (p *Provider) Exec(
 	_ context.Context,
 	instanceName string,
 	nodeName string,
@@ -423,12 +424,12 @@ func (p *DummyProvider) Exec(
 	return "sh: ssh: not found", 127, nil
 }
 
-func (p *DummyProvider) ExecInteractive(
+func (p *Provider) ExecInteractive(
 	_ context.Context,
 	instanceName string,
 	nodeName string,
 	cmd []string,
-) (ShellExecSession, error) {
+) (deployment.ShellExecSession, error) {
 	p.record("ExecInteractive", map[string]any{
 		"instanceName": instanceName,
 		"nodeName":     nodeName,
@@ -439,7 +440,7 @@ func (p *DummyProvider) ExecInteractive(
 		return p.ExecInteractiveFn(instanceName, nodeName, cmd)
 	}
 
-	session := CreateDummyShellSession()
+	session := CreateShellSession()
 	if p.EchoShells {
 		session = createEchoShellSession(nodeName)
 	}
@@ -451,7 +452,7 @@ func (p *DummyProvider) ExecInteractive(
 	return session, nil
 }
 
-func (p *DummyProvider) DialNode(
+func (p *Provider) DialNode(
 	_ context.Context,
 	instanceName string,
 	nodeName string,
@@ -465,10 +466,10 @@ func (p *DummyProvider) DialNode(
 
 	// Refusing the dial makes the shell service fall back to ExecInteractive, so tests do not need
 	// to stand up a real SSH server.
-	return nil, fmt.Errorf("%w: no SSH listener on %s/%s:%d", ErrDummyProvider, instanceName, nodeName, port)
+	return nil, fmt.Errorf("%w: no SSH listener on %s/%s:%d", ErrProvider, instanceName, nodeName, port)
 }
 
-func (p *DummyProvider) RegisterListener(_ context.Context, onUpdate func(instanceName string, nodeName string)) error {
+func (p *Provider) RegisterListener(_ context.Context, onUpdate func(instanceName string, nodeName string)) error {
 	p.record("RegisterListener", map[string]any{})
 
 	p.mu.Lock()
@@ -478,36 +479,36 @@ func (p *DummyProvider) RegisterListener(_ context.Context, onUpdate func(instan
 	return nil
 }
 
-func (p *DummyProvider) ReadNodeStats(
+func (p *Provider) ReadNodeStats(
 	_ context.Context,
 	instanceName string,
 	nodeName string,
-) (*NodeStats, error) {
+) (*deployment.NodeStats, error) {
 	p.record("ReadNodeStats", map[string]any{"instanceName": instanceName, "nodeName": nodeName})
 
 	if fn := p.statsFn(); fn != nil {
 		return fn(instanceName, nodeName)
 	}
 
-	return &NodeStats{
+	return &deployment.NodeStats{
 		Timestamp:       time.Now(),
 		CPUUsage:        1000,
 		SystemUsage:     10000,
 		CPUUsagePercent: 12.5,
 		MemoryUsage:     1 << 20,
 		MemoryLimit:     1 << 30,
-		Interfaces: map[string]NodeInterfaceStats{
+		Interfaces: map[string]deployment.NodeInterfaceStats{
 			"eth0": {RxBytes: 1024, TxBytes: 2048, RxBps: 128, TxBps: 256},
 		},
 	}, nil
 }
 
-func (p *DummyProvider) OpenCapture(
+func (p *Provider) OpenCapture(
 	ctx context.Context,
 	instanceName string,
 	nodeName string,
 	interfaceName string,
-) (CaptureSource, error) {
+) (deployment.CaptureSource, error) {
 	p.record("OpenCapture", map[string]any{
 		"instanceName":  instanceName,
 		"nodeName":      nodeName,
@@ -518,44 +519,44 @@ func (p *DummyProvider) OpenCapture(
 		return fn(ctx, instanceName, nodeName, interfaceName)
 	}
 
-	return nil, fmt.Errorf("%w: packet capture cannot be faked", ErrDummyProvider)
+	return nil, fmt.Errorf("%w: packet capture cannot be faked", ErrProvider)
 }
 
-func (p *DummyProvider) StartNode(_ context.Context, instanceName string, nodeName string) error {
+func (p *Provider) StartNode(_ context.Context, instanceName string, nodeName string) error {
 	p.record("StartNode", map[string]any{"instanceName": instanceName, "nodeName": nodeName})
 
 	if p.StartNodeFn != nil {
 		return p.StartNodeFn(instanceName, nodeName)
 	}
 
-	return p.transitionAndLog(instanceName, nodeName, NodeStates.Running, "started")
+	return p.transitionAndLog(instanceName, nodeName, deployment.NodeStates.Running, "started")
 }
 
-func (p *DummyProvider) StopNode(_ context.Context, instanceName string, nodeName string) error {
+func (p *Provider) StopNode(_ context.Context, instanceName string, nodeName string) error {
 	p.record("StopNode", map[string]any{"instanceName": instanceName, "nodeName": nodeName})
 
 	if p.StopNodeFn != nil {
 		return p.StopNodeFn(instanceName, nodeName)
 	}
 
-	return p.transitionAndLog(instanceName, nodeName, NodeStates.Stopped, "stopped")
+	return p.transitionAndLog(instanceName, nodeName, deployment.NodeStates.Stopped, "stopped")
 }
 
-func (p *DummyProvider) RestartNode(_ context.Context, instanceName string, nodeName string) error {
+func (p *Provider) RestartNode(_ context.Context, instanceName string, nodeName string) error {
 	p.record("RestartNode", map[string]any{"instanceName": instanceName, "nodeName": nodeName})
 
 	if p.RestartNodeFn != nil {
 		return p.RestartNodeFn(instanceName, nodeName)
 	}
 
-	return p.transitionAndLog(instanceName, nodeName, NodeStates.Running, "restarted")
+	return p.transitionAndLog(instanceName, nodeName, deployment.NodeStates.Running, "restarted")
 }
 
-func (p *DummyProvider) StreamContainerLogs(
+func (p *Provider) StreamContainerLogs(
 	_ context.Context,
 	instanceName string,
 	nodeName string,
-	onLog LogFunc,
+	onLog deployment.LogFunc,
 ) error {
 	p.record("StreamContainerLogs", map[string]any{"instanceName": instanceName, "nodeName": nodeName})
 
@@ -575,11 +576,11 @@ func (p *DummyProvider) StreamContainerLogs(
 	return nil
 }
 
-func (p *DummyProvider) GetNetworkInterfaces(
+func (p *Provider) GetNetworkInterfaces(
 	_ context.Context,
 	instanceName string,
 	nodeName string,
-) ([]NodeInterface, error) {
+) ([]deployment.NodeInterface, error) {
 	p.record("GetNetworkInterfaces", map[string]any{"instanceName": instanceName, "nodeName": nodeName})
 
 	if p.InterfacesFn != nil {
@@ -590,7 +591,7 @@ func (p *DummyProvider) GetNetworkInterfaces(
 	// the lock is still held.
 	p.mu.Lock()
 	node := p.nodeLocked(instanceName, nodeName)
-	isRunning := node != nil && node.State == NodeStates.Running
+	isRunning := node != nil && node.State == deployment.NodeStates.Running
 	p.mu.Unlock()
 
 	if !isRunning {
@@ -599,7 +600,7 @@ func (p *DummyProvider) GetNetworkInterfaces(
 
 	// "lo" is in the default excluded-interfaces list, so its presence here makes the interface
 	// filter observable in tests.
-	return []NodeInterface{
+	return []deployment.NodeInterface{
 		{Name: "eth0", Address: "172.20.20.2/24", MTU: 1500, State: "up"},
 		{Name: "eth1", Address: "", MTU: 1500, State: "down"},
 		{Name: "lo", Address: "127.0.0.1/8", MTU: 65536, State: "up"},
@@ -610,17 +611,17 @@ func (p *DummyProvider) GetNetworkInterfaces(
  * Internals.
  */
 
-func (p *DummyProvider) record(method string, args map[string]any) {
+func (p *Provider) record(method string, args map[string]any) {
 	p.mu.Lock()
-	p.calls = append(p.calls, DummyProviderCall{Method: method, Args: args})
+	p.calls = append(p.calls, ProviderCall{Method: method, Args: args})
 	p.mu.Unlock()
 }
 
-func (p *DummyProvider) deployDefault(
+func (p *Provider) deployDefault(
 	ctx context.Context,
 	topologyFile string,
 	instanceName string,
-	onLog LogFunc,
+	onLog deployment.LogFunc,
 	verb string,
 ) error {
 	nodes, err := parseTopologyNodes(topologyFile)
@@ -651,7 +652,7 @@ func (p *DummyProvider) deployDefault(
 }
 
 // transitionAndLog changes a node's state and, with EmitContainerLogs, reports it in the node's log stream.
-func (p *DummyProvider) transitionAndLog(instanceName, nodeName string, state NodeState, action string) error {
+func (p *Provider) transitionAndLog(instanceName, nodeName string, state deployment.NodeState, action string) error {
 	if err := p.transition(instanceName, nodeName, state); err != nil {
 		return err
 	}
@@ -663,13 +664,13 @@ func (p *DummyProvider) transitionAndLog(instanceName, nodeName string, state No
 	return nil
 }
 
-func (p *DummyProvider) transition(instanceName, nodeName string, state NodeState) error {
+func (p *Provider) transition(instanceName, nodeName string, state deployment.NodeState) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
 	node := p.nodeLocked(instanceName, nodeName)
 	if node == nil {
-		return fmt.Errorf("%w: node %q not found in instance %q", ErrDummyProvider, nodeName, instanceName)
+		return fmt.Errorf("%w: node %q not found in instance %q", ErrProvider, nodeName, instanceName)
 	}
 
 	node.State = state
@@ -680,8 +681,8 @@ func (p *DummyProvider) transition(instanceName, nodeName string, state NodeStat
 
 // applyStateSideEffectsLocked mirrors what a real backend does around a state change: a stopped node
 // loses its container identity and addresses, a running one gets them back.
-func (p *DummyProvider) applyStateSideEffectsLocked(node *DummyNode) {
-	if node.State == NodeStates.Stopped {
+func (p *Provider) applyStateSideEffectsLocked(node *Node) {
+	if node.State == deployment.NodeStates.Stopped {
 		node.ContainerId = ""
 		node.ContainerName = ""
 		node.IPv4 = ""
@@ -698,8 +699,8 @@ func (p *DummyProvider) applyStateSideEffectsLocked(node *DummyNode) {
 	}
 }
 
-func (p *DummyProvider) putInstanceLocked(instanceName string, nodes []DummyNode) {
-	instance := make(map[string]*DummyNode, len(nodes))
+func (p *Provider) putInstanceLocked(instanceName string, nodes []Node) {
+	instance := make(map[string]*Node, len(nodes))
 
 	for _, node := range nodes {
 		copied := node
@@ -710,7 +711,7 @@ func (p *DummyProvider) putInstanceLocked(instanceName string, nodes []DummyNode
 	p.instances[instanceName] = instance
 }
 
-func (p *DummyProvider) nodeLocked(instanceName, nodeName string) *DummyNode {
+func (p *Provider) nodeLocked(instanceName, nodeName string) *Node {
 	if instance, ok := p.instances[instanceName]; ok {
 		return instance[nodeName]
 	}
@@ -718,10 +719,10 @@ func (p *DummyProvider) nodeLocked(instanceName, nodeName string) *DummyNode {
 	return nil
 }
 
-func (p *DummyProvider) containersLocked(instanceName string) []InspectContainer {
+func (p *Provider) containersLocked(instanceName string) []deployment.InspectContainer {
 	instance := p.instances[instanceName]
 
-	out := make([]InspectContainer, 0, len(instance))
+	out := make([]deployment.InspectContainer, 0, len(instance))
 	for _, node := range instance {
 		out = append(out, p.containerLocked(instanceName, node))
 	}
@@ -729,8 +730,8 @@ func (p *DummyProvider) containersLocked(instanceName string) []InspectContainer
 	return out
 }
 
-func (p *DummyProvider) containerLocked(instanceName string, node *DummyNode) InspectContainer {
-	return InspectContainer{
+func (p *Provider) containerLocked(instanceName string, node *Node) deployment.InspectContainer {
+	return deployment.InspectContainer{
 		Name:          node.Name,
 		LabName:       instanceName,
 		LabPath:       "/run/" + instanceName + "/topology.clab.yaml",
@@ -743,11 +744,11 @@ func (p *DummyProvider) containerLocked(instanceName string, node *DummyNode) In
 	}
 }
 
-// parseTopologyNodes reads a containerlab topology file and returns one DummyNode per declared node.
-func parseTopologyNodes(topologyFile string) ([]DummyNode, error) {
+// parseTopologyNodes reads a containerlab topology file and returns one Node per declared node.
+func parseTopologyNodes(topologyFile string) ([]Node, error) {
 	data, err := os.ReadFile(topologyFile)
 	if err != nil {
-		return nil, fmt.Errorf("%w: reading topology %q: %w", ErrDummyProvider, topologyFile, err)
+		return nil, fmt.Errorf("%w: reading topology %q: %w", ErrProvider, topologyFile, err)
 	}
 
 	var definition struct {
@@ -760,12 +761,12 @@ func parseTopologyNodes(topologyFile string) ([]DummyNode, error) {
 	}
 
 	if err := yaml.Unmarshal(data, &definition); err != nil {
-		return nil, fmt.Errorf("%w: parsing topology %q: %w", ErrDummyProvider, topologyFile, err)
+		return nil, fmt.Errorf("%w: parsing topology %q: %w", ErrProvider, topologyFile, err)
 	}
 
-	nodes := make([]DummyNode, 0, len(definition.Topology.Nodes))
+	nodes := make([]Node, 0, len(definition.Topology.Nodes))
 	for name, node := range definition.Topology.Nodes {
-		nodes = append(nodes, DummyNode{Name: name, Kind: node.Kind, Image: node.Image})
+		nodes = append(nodes, Node{Name: name, Kind: node.Kind, Image: node.Image})
 	}
 
 	return nodes, nil
@@ -775,9 +776,9 @@ func parseTopologyNodes(topologyFile string) ([]DummyNode, error) {
  * Dummy interactive shell session.
  */
 
-// DummyShellSession is an in-memory ShellExecSession. Output the test pushes becomes
+// ShellSession is an in-memory deployment.ShellExecSession. Output the test pushes becomes
 // readable by the server; everything the server writes is captured for assertions.
-type DummyShellSession struct {
+type ShellSession struct {
 	mu      sync.Mutex
 	written []byte
 	resizes [][2]uint
@@ -787,20 +788,20 @@ type DummyShellSession struct {
 	closed    chan struct{}
 	closeOnce sync.Once
 
-	// prompt is set for echoing sessions (see DummyProvider.EchoShells) and printed after every line.
+	// prompt is set for echoing sessions (see Provider.EchoShells) and printed after every line.
 	prompt string
 }
 
-func CreateDummyShellSession() *DummyShellSession {
-	return &DummyShellSession{
+func CreateShellSession() *ShellSession {
+	return &ShellSession{
 		out:    make(chan []byte, 64),
 		closed: make(chan struct{}),
 	}
 }
 
 // createEchoShellSession creates a session that greets the user with a prompt and echoes input back.
-func createEchoShellSession(nodeName string) *DummyShellSession {
-	session := CreateDummyShellSession()
+func createEchoShellSession(nodeName string) *ShellSession {
+	session := CreateShellSession()
 	session.prompt = nodeName + ":~$ "
 	session.Push(fmt.Sprintf("Connected to %s (dummy shell, input is echoed)\r\n%s", nodeName, session.prompt))
 
@@ -808,7 +809,7 @@ func createEchoShellSession(nodeName string) *DummyShellSession {
 }
 
 // Push makes data readable by whoever is reading the session, as node output would be.
-func (s *DummyShellSession) Push(data string) {
+func (s *ShellSession) Push(data string) {
 	select {
 	case s.out <- []byte(data):
 	case <-s.closed:
@@ -816,7 +817,7 @@ func (s *DummyShellSession) Push(data string) {
 }
 
 // Written returns everything the server has written into the session so far.
-func (s *DummyShellSession) Written() string {
+func (s *ShellSession) Written() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -824,7 +825,7 @@ func (s *DummyShellSession) Written() string {
 }
 
 // Resizes returns the (cols, rows) pairs the session was resized to.
-func (s *DummyShellSession) Resizes() [][2]uint {
+func (s *ShellSession) Resizes() [][2]uint {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -835,7 +836,7 @@ func (s *DummyShellSession) Resizes() [][2]uint {
 }
 
 // IsClosed reports whether the session has been closed.
-func (s *DummyShellSession) IsClosed() bool {
+func (s *ShellSession) IsClosed() bool {
 	select {
 	case <-s.closed:
 		return true
@@ -844,7 +845,7 @@ func (s *DummyShellSession) IsClosed() bool {
 	}
 }
 
-func (s *DummyShellSession) Read(p []byte) (int, error) {
+func (s *ShellSession) Read(p []byte) (int, error) {
 	if len(s.pending) > 0 {
 		n := copy(p, s.pending)
 		s.pending = s.pending[n:]
@@ -863,7 +864,7 @@ func (s *DummyShellSession) Read(p []byte) (int, error) {
 	}
 }
 
-func (s *DummyShellSession) Write(p []byte) (int, error) {
+func (s *ShellSession) Write(p []byte) (int, error) {
 	if s.IsClosed() {
 		return 0, io.ErrClosedPipe
 	}
@@ -881,7 +882,7 @@ func (s *DummyShellSession) Write(p []byte) (int, error) {
 
 // echo renders input the way a terminal in cooked mode would: Enter starts a new prompt line and
 // backspace erases the previous character.
-func (s *DummyShellSession) echo(input []byte) string {
+func (s *ShellSession) echo(input []byte) string {
 	var output strings.Builder
 
 	for _, b := range input {
@@ -898,13 +899,13 @@ func (s *DummyShellSession) echo(input []byte) string {
 	return output.String()
 }
 
-func (s *DummyShellSession) Close() error {
+func (s *ShellSession) Close() error {
 	s.closeOnce.Do(func() { close(s.closed) })
 
 	return nil
 }
 
-func (s *DummyShellSession) Resize(cols uint, rows uint) error {
+func (s *ShellSession) Resize(cols uint, rows uint) error {
 	if s.IsClosed() {
 		return io.ErrClosedPipe
 	}

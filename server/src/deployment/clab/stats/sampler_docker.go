@@ -1,4 +1,4 @@
-package deployment
+package stats
 
 import (
 	"context"
@@ -16,19 +16,13 @@ import (
 	"github.com/antimony-team/antimony/server/src/utils"
 )
 
-// dockerRef holds information to identify a nodeName's docker container.
-type dockerRef struct {
-	instanceName string
-	nodeName     string
-}
-
-// dockerTarget is what the sampler actually reads: resolved once per
+// DockerTarget is what the sampler actually reads: resolved once per
 // container and cached until the container goes away.
-type dockerTarget struct {
-	fullContainerId string
-	pid             int
+type DockerTarget struct {
+	ContainerID string
+	PID         int
 
-	// cgroupDir is the container's cgroup v2 directory, which depends on the runtime's cgroup driver and parent
+	// cgroupDir is the container's cgroup v2 directory, which depends on the clabRuntime's cgroup driver and parent
 	cgroupDir string
 }
 
@@ -38,13 +32,13 @@ var errForeignCgroupNamespace = errors.New(
 	"the node's cgroup is outside the server's cgroup namespace, run the server in the host's cgroup namespace",
 )
 
-// resolveFunc turns a node into its container's full id and init pid.
-type nodeResolveFunc func(ctx context.Context, instanceName, node string) (dockerTarget, error)
+// nodeResolveFunc turns a node into its container's full id and init pid.
+type nodeResolveFunc func(ctx context.Context, instanceName, node string) (DockerTarget, error)
 
-// dockerSampler reads container stats from this host's cgroup v2 tree and
+// DockerSampler reads container stats from this host's cgroup v2 tree and
 // /proc. It only works when the containers share the backend's kernel, i.e.,
 // for a containerlab provider that orchestrates containers on the same system.
-type dockerSampler struct {
+type DockerSampler struct {
 	nodeResolver nodeResolveFunc
 
 	// procRoot and cgroupRoot are where /proc and the cgroup v2 hierarchy are mounted
@@ -53,7 +47,7 @@ type dockerSampler struct {
 
 	systemMemoryTotal uint64
 
-	targetCache      map[dockerRef]dockerTarget
+	targetCache      map[NodeRef]DockerTarget
 	targetCacheMutex sync.Mutex
 
 	// System CPU is the same for every container, so it is read at most
@@ -64,7 +58,7 @@ type dockerSampler struct {
 	sysCPUCount int
 }
 
-func createDockerSampler(nodeResolver nodeResolveFunc) *dockerSampler {
+func CreateDockerSampler(nodeResolver nodeResolveFunc) *DockerSampler {
 	if _, err := os.Stat("/sys/fs/cgroup/cgroup.controllers"); err != nil {
 		log.Fatalf("cgroup v2 is required for container stats: %v", err)
 	}
@@ -78,19 +72,19 @@ func createDockerSampler(nodeResolver nodeResolveFunc) *dockerSampler {
 		log.Fatal("No MemTotal line in /proc/meminfo")
 	}
 
-	return &dockerSampler{
+	return &DockerSampler{
 		nodeResolver:      nodeResolver,
 		procRoot:          "/proc",
 		cgroupRoot:        "/sys/fs/cgroup",
 		systemMemoryTotal: total,
-		targetCache:       make(map[dockerRef]dockerTarget),
+		targetCache:       make(map[NodeRef]DockerTarget),
 		targetCacheMutex:  sync.Mutex{},
 
 		sysMutex: sync.Mutex{},
 	}
 }
 
-func (s *dockerSampler) Sample(ctx context.Context, ref dockerRef) (statsSample, error) {
+func (s *DockerSampler) Sample(ctx context.Context, ref NodeRef) (statsSample, error) {
 	target, err := s.getTarget(ctx, ref)
 	if err != nil {
 		return statsSample{}, err
@@ -100,13 +94,13 @@ func (s *dockerSampler) Sample(ctx context.Context, ref dockerRef) (statsSample,
 	if errors.Is(err, os.ErrNotExist) {
 		// cgroup or /proc entry gone: the container was stopped or replaced
 		s.forgetTarget(ref)
-		return statsSample{}, fmt.Errorf("%w: %s/%s", utils.ErrNodeNotRunning, ref.instanceName, ref.nodeName)
+		return statsSample{}, fmt.Errorf("%w: %s/%s", utils.ErrNodeNotRunning, ref.InstanceName, ref.NodeName)
 	}
 
 	return sample, err
 }
 
-func (s *dockerSampler) getTarget(ctx context.Context, ref dockerRef) (dockerTarget, error) {
+func (s *DockerSampler) getTarget(ctx context.Context, ref NodeRef) (DockerTarget, error) {
 	s.targetCacheMutex.Lock()
 	t, ok := s.targetCache[ref]
 	s.targetCacheMutex.Unlock()
@@ -114,18 +108,18 @@ func (s *dockerSampler) getTarget(ctx context.Context, ref dockerRef) (dockerTar
 		return t, nil
 	}
 
-	t, err := s.nodeResolver(ctx, ref.instanceName, ref.nodeName)
+	t, err := s.nodeResolver(ctx, ref.InstanceName, ref.NodeName)
 	if err != nil {
-		return dockerTarget{}, err
+		return DockerTarget{}, err
 	}
 
-	t.cgroupDir, err = s.findCgroupDir(t.pid, t.fullContainerId)
+	t.cgroupDir, err = s.findCgroupDir(t.PID, t.ContainerID)
 	if errors.Is(err, os.ErrNotExist) {
 		// The process exited since the container was inspected
-		return dockerTarget{}, fmt.Errorf("%w: %s/%s", utils.ErrNodeNotRunning, ref.instanceName, ref.nodeName)
+		return DockerTarget{}, fmt.Errorf("%w: %s/%s", utils.ErrNodeNotRunning, ref.InstanceName, ref.NodeName)
 	}
 	if err != nil {
-		return dockerTarget{}, err
+		return DockerTarget{}, err
 	}
 
 	s.targetCacheMutex.Lock()
@@ -134,7 +128,7 @@ func (s *dockerSampler) getTarget(ctx context.Context, ref dockerRef) (dockerTar
 	return t, nil
 }
 
-func (s *dockerSampler) readTarget(target dockerTarget) (statsSample, error) {
+func (s *DockerSampler) readTarget(target DockerTarget) (statsSample, error) {
 	var sample statsSample
 
 	base := target.cgroupDir
@@ -158,7 +152,7 @@ func (s *dockerSampler) readTarget(target dockerTarget) (statsSample, error) {
 	}
 	sample.memLimit = parseMemoryMax(string(memMax), s.systemMemoryTotal)
 
-	netDev, err := readLines(filepath.Join(s.procRoot, strconv.Itoa(target.pid), "net", "dev"))
+	netDev, err := readLines(filepath.Join(s.procRoot, strconv.Itoa(target.PID), "net", "dev"))
 	if err != nil {
 		return sample, err
 	}
@@ -170,7 +164,7 @@ func (s *dockerSampler) readTarget(target dockerTarget) (statsSample, error) {
 
 // findCgroupDir returns the cgroup v2 directory of the container that runs a process. The kernel lists the process'
 // cgroup in /proc/<pid>/cgroup, which works for every cgroup driver and parent, rootless runtimes included.
-func (s *dockerSampler) findCgroupDir(pid int, containerId string) (string, error) {
+func (s *DockerSampler) findCgroupDir(pid int, containerId string) (string, error) {
 	lines, err := readLines(filepath.Join(s.procRoot, strconv.Itoa(pid), "cgroup"))
 	if err != nil {
 		return "", err
@@ -195,7 +189,7 @@ func (s *dockerSampler) findCgroupDir(pid int, containerId string) (string, erro
 
 // containerCgroup returns the container's own cgroup from the cgroup of a process in it. Init systems like systemd
 // move themselves into a child cgroup of the container (e.g. ".../docker-<id>.scope/init.scope"), which only accounts
-// for themselves. The runtime names the container's cgroup after the container's id, so that is the deepest
+// for themselves. The clabRuntime names the container's cgroup after the container's id, so that is the deepest
 // directory whose name contains it. Without such a directory, the process' own cgroup is used.
 func containerCgroup(path string, containerId string) string {
 	if containerId == "" {
@@ -211,13 +205,13 @@ func containerCgroup(path string, containerId string) string {
 	return path
 }
 
-func (s *dockerSampler) forgetTarget(ref dockerRef) {
+func (s *DockerSampler) forgetTarget(ref NodeRef) {
 	s.targetCacheMutex.Lock()
 	delete(s.targetCache, ref)
 	s.targetCacheMutex.Unlock()
 }
 
-func (s *dockerSampler) systemCPU() (uint64, int, error) {
+func (s *DockerSampler) systemCPU() (uint64, int, error) {
 	s.sysMutex.Lock()
 	defer s.sysMutex.Unlock()
 

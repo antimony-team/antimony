@@ -19,6 +19,7 @@ import (
 	gossh "golang.org/x/crypto/ssh"
 
 	"github.com/antimony-team/antimony/server/src/deployment"
+	"github.com/antimony-team/antimony/server/src/deployment/dummy"
 	"github.com/antimony-team/antimony/server/src/domain/lab"
 	"github.com/antimony-team/antimony/server/src/sshserver"
 )
@@ -179,10 +180,10 @@ func (s *sshTestServer) openShell(t *testing.T, user string, cols int, rows int)
 }
 
 // nodeShell waits for the shell the server opened on the lab's host node and returns it.
-func nodeShell(t *testing.T, h *Harness, instanceName string) *deployment.DummyShellSession {
+func nodeShell(t *testing.T, h *Harness, instanceName string) *dummy.ShellSession {
 	t.Helper()
 
-	var shell *deployment.DummyShellSession
+	var shell *dummy.ShellSession
 	requireEventually(t, func() bool {
 		shell = h.Provider.Shell(instanceName, NodeHost)
 		return shell != nil

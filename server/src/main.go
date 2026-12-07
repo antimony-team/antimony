@@ -105,7 +105,7 @@ func main() {
 		authManager        = auth.CreateManager(antimonyConfig)
 		socketManager      = socket.CreateManager(authManager)
 		storageManager     = storage.CreateManager(antimonyConfig, isDevMode)
-		deploymentProvider = deployment.CreateProvider(antimonyConfig)
+		deploymentProvider = createDeploymentProvider(antimonyConfig)
 	)
 
 	// The lab event bus allows communication of runtime and domain components with the scheduler.
@@ -348,7 +348,7 @@ func createRuntime(
 	schemaService *schema.Service,
 	topologyService *topology.Service,
 	labEventBus *utils.EventBus[*lab.Lab],
-	deploymentProvider deployment.DeploymentProvider,
+	deploymentProvider deployment.Provider,
 	statusMessageNamespace *socket.OutputNamespace[statusmessage.Message],
 ) (*instance.Service, *shell.Service) {
 	instanceService := instance.CreateService(

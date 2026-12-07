@@ -1,4 +1,4 @@
-package deployment
+package stats
 
 import (
 	"context"
@@ -14,7 +14,7 @@ import (
 )
 
 /*
- * dockerSampler
+ * DockerSampler
  *
  * The sampler reads a container's cgroup files and its /proc entries. The tests build both trees in a temp
  * directory, with the container's cgroup wherever a runtime would put it.
@@ -28,7 +28,7 @@ type samplerTree struct {
 	cgroupRoot string
 }
 
-func newSamplerTree(t *testing.T) *samplerTree {
+func createSamplerTree(t *testing.T) *samplerTree {
 	t.Helper()
 
 	root := t.TempDir()
@@ -61,15 +61,15 @@ func (tree *samplerTree) addContainer(t *testing.T, cgroupFile string, cgroupDir
 	tree.write(t, filepath.Join(dir, "memory.max"), "max")
 }
 
-func (tree *samplerTree) sampler() *dockerSampler {
-	return &dockerSampler{
-		nodeResolver: func(context.Context, string, string) (dockerTarget, error) {
-			return dockerTarget{fullContainerId: "abc123", pid: samplerTestPid}, nil
+func (tree *samplerTree) sampler() *DockerSampler {
+	return &DockerSampler{
+		nodeResolver: func(context.Context, string, string) (DockerTarget, error) {
+			return DockerTarget{ContainerID: "abc123", PID: samplerTestPid}, nil
 		},
 		procRoot:          tree.procRoot,
 		cgroupRoot:        tree.cgroupRoot,
 		systemMemoryTotal: 1 << 34,
-		targetCache:       make(map[dockerRef]dockerTarget),
+		targetCache:       make(map[NodeRef]DockerTarget),
 	}
 }
 
@@ -97,10 +97,10 @@ func TestDockerSampler_FindsTheCgroupOfEveryLayout(t *testing.T) {
 
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			tree := newSamplerTree(t)
+			tree := createSamplerTree(t)
 			tree.addContainer(t, c.cgroupFile, c.cgroupDir)
 
-			sample, err := tree.sampler().Sample(t.Context(), dockerRef{"demo", "host1"})
+			sample, err := tree.sampler().Sample(t.Context(), NodeRef{"demo", "host1"})
 
 			require.NoError(t, err)
 			assert.Equal(t, uint64(2500*1000), sample.cpuNs)
@@ -123,7 +123,7 @@ func TestDockerSampler_ReadsTheContainersCgroupWhenInitMovedItself(t *testing.T)
 
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			tree := newSamplerTree(t)
+			tree := createSamplerTree(t)
 			tree.addContainer(t, c.cgroupFile, c.cgroupDir)
 
 			// systemd as the node's PID 1 only accounts for itself in init.scope, and has no limit of its own
@@ -134,7 +134,7 @@ func TestDockerSampler_ReadsTheContainersCgroupWhenInitMovedItself(t *testing.T)
 			tree.write(t, filepath.Join(initScope, "memory.max"), "max")
 			tree.write(t, filepath.Join(tree.cgroupRoot, c.cgroupDir, "memory.max"), "2147483648")
 
-			sample, err := tree.sampler().Sample(t.Context(), dockerRef{"demo", "host1"})
+			sample, err := tree.sampler().Sample(t.Context(), NodeRef{"demo", "host1"})
 
 			require.NoError(t, err)
 			assert.Equal(t, uint64(2500*1000), sample.cpuNs, "the whole container is accounted, not only its init")
@@ -168,35 +168,35 @@ func TestContainerCgroup_PicksTheDeepestDirectoryNamedAfterTheContainer(t *testi
 }
 
 func TestDockerSampler_ReportsACgroupOutsideItsNamespace(t *testing.T) {
-	tree := newSamplerTree(t)
+	tree := createSamplerTree(t)
 	tree.addContainer(t, "0::/../../system.slice/docker-abc123.scope\n", "system.slice/docker-abc123.scope")
 
-	_, err := tree.sampler().Sample(t.Context(), dockerRef{"demo", "host1"})
+	_, err := tree.sampler().Sample(t.Context(), NodeRef{"demo", "host1"})
 
 	require.ErrorIs(t, err, errForeignCgroupNamespace)
 	assert.NotErrorIs(t, err, utils.ErrNodeNotRunning, "the node runs, the server can't see it")
 }
 
 func TestDockerSampler_ReportsAnExitedProcessAsNotRunning(t *testing.T) {
-	tree := newSamplerTree(t)
+	tree := createSamplerTree(t)
 
-	_, err := tree.sampler().Sample(t.Context(), dockerRef{"demo", "host1"})
+	_, err := tree.sampler().Sample(t.Context(), NodeRef{"demo", "host1"})
 
 	assert.ErrorIs(t, err, utils.ErrNodeNotRunning)
 }
 
 func TestDockerSampler_ForgetsAContainerWhoseCgroupIsGone(t *testing.T) {
-	tree := newSamplerTree(t)
+	tree := createSamplerTree(t)
 	tree.addContainer(t, "0::/docker/abc123\n", "docker/abc123")
 	sampler := tree.sampler()
 
-	_, err := sampler.Sample(t.Context(), dockerRef{"demo", "host1"})
+	_, err := sampler.Sample(t.Context(), NodeRef{"demo", "host1"})
 	require.NoError(t, err)
 
 	// The container was replaced, so its cgroup is gone
 	require.NoError(t, os.RemoveAll(filepath.Join(tree.cgroupRoot, "docker", "abc123")))
 
-	_, err = sampler.Sample(t.Context(), dockerRef{"demo", "host1"})
+	_, err = sampler.Sample(t.Context(), NodeRef{"demo", "host1"})
 	require.ErrorIs(t, err, utils.ErrNodeNotRunning)
 	assert.Empty(t, sampler.targetCache, "the next sample resolves the node again")
 }

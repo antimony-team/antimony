@@ -40,11 +40,6 @@ const docTemplate = `{
         },
         "/collections": {
             "get": {
-                "security": [
-                    {
-                        "BasicAuth": []
-                    }
-                ],
                 "produces": [
                     "application/json"
                 ],
@@ -71,14 +66,14 @@ const docTemplate = `{
                     "498": {
                         "description": "The provided access token is not valid"
                     }
-                }
-            },
-            "post": {
+                },
                 "security": [
                     {
                         "BasicAuth": []
                     }
-                ],
+                ]
+            },
+            "post": {
                 "consumes": [
                     "application/json"
                 ],
@@ -119,16 +114,16 @@ const docTemplate = `{
                     "498": {
                         "description": "The provided access token is not valid"
                     }
-                }
-            }
-        },
-        "/collections/{id}": {
-            "delete": {
+                },
                 "security": [
                     {
                         "BasicAuth": []
                     }
-                ],
+                ]
+            }
+        },
+        "/collections/{id}": {
+            "delete": {
                 "produces": [
                     "application/json"
                 ],
@@ -167,14 +162,14 @@ const docTemplate = `{
                     "498": {
                         "description": "The provided access token is not valid"
                     }
-                }
-            },
-            "patch": {
+                },
                 "security": [
                     {
                         "BasicAuth": []
                     }
-                ],
+                ]
+            },
+            "patch": {
                 "consumes": [
                     "application/json"
                 ],
@@ -225,16 +220,16 @@ const docTemplate = `{
                     "498": {
                         "description": "The provided access token is not valid"
                     }
-                }
-            }
-        },
-        "/config": {
-            "get": {
+                },
                 "security": [
                     {
                         "BasicAuth": []
                     }
-                ],
+                ]
+            }
+        },
+        "/config": {
+            "get": {
                 "produces": [
                     "application/json"
                 ],
@@ -261,16 +256,16 @@ const docTemplate = `{
                     "498": {
                         "description": "The provided access token is not valid"
                     }
-                }
-            }
-        },
-        "/devices": {
-            "get": {
+                },
                 "security": [
                     {
                         "BasicAuth": []
                     }
-                ],
+                ]
+            }
+        },
+        "/devices": {
+            "get": {
                 "produces": [
                     "application/json"
                 ],
@@ -297,16 +292,16 @@ const docTemplate = `{
                     "498": {
                         "description": "The provided access token is not valid"
                     }
-                }
-            }
-        },
-        "/labs": {
-            "get": {
+                },
                 "security": [
                     {
                         "BasicAuth": []
                     }
-                ],
+                ]
+            }
+        },
+        "/labs": {
+            "get": {
                 "produces": [
                     "application/json"
                 ],
@@ -333,14 +328,14 @@ const docTemplate = `{
                     "498": {
                         "description": "The provided access token is not valid"
                     }
-                }
-            },
-            "post": {
+                },
                 "security": [
                     {
                         "BasicAuth": []
                     }
-                ],
+                ]
+            },
+            "post": {
                 "consumes": [
                     "application/json"
                 ],
@@ -381,16 +376,16 @@ const docTemplate = `{
                     "498": {
                         "description": "The provided access token is not valid"
                     }
-                }
-            }
-        },
-        "/labs/:labId": {
-            "get": {
+                },
                 "security": [
                     {
                         "BasicAuth": []
                     }
-                ],
+                ]
+            }
+        },
+        "/labs/:labId": {
+            "get": {
                 "produces": [
                     "application/json"
                 ],
@@ -423,16 +418,16 @@ const docTemplate = `{
                     "498": {
                         "description": "The provided access token is not valid"
                     }
-                }
-            }
-        },
-        "/labs/{id}": {
-            "delete": {
+                },
                 "security": [
                     {
                         "BasicAuth": []
                     }
-                ],
+                ]
+            }
+        },
+        "/labs/{id}": {
+            "delete": {
                 "produces": [
                     "application/json"
                 ],
@@ -471,14 +466,14 @@ const docTemplate = `{
                     "498": {
                         "description": "The provided access token is not valid"
                     }
-                }
-            },
-            "patch": {
+                },
                 "security": [
                     {
                         "BasicAuth": []
                     }
-                ],
+                ]
+            },
+            "patch": {
                 "consumes": [
                     "application/json"
                 ],
@@ -529,7 +524,12 @@ const docTemplate = `{
                     "498": {
                         "description": "The provided access token is not valid"
                     }
-                }
+                },
+                "security": [
+                    {
+                        "BasicAuth": []
+                    }
+                ]
             }
         },
         "/schema": {
@@ -553,11 +553,6 @@ const docTemplate = `{
         },
         "/topologies": {
             "get": {
-                "security": [
-                    {
-                        "BasicAuth": []
-                    }
-                ],
                 "produces": [
                     "application/json"
                 ],
@@ -584,14 +579,14 @@ const docTemplate = `{
                     "498": {
                         "description": "The provided access token is not valid"
                     }
-                }
-            },
-            "post": {
+                },
                 "security": [
                     {
                         "BasicAuth": []
                     }
-                ],
+                ]
+            },
+            "post": {
                 "consumes": [
                     "application/json"
                 ],
@@ -632,16 +627,16 @@ const docTemplate = `{
                     "498": {
                         "description": "The provided access token is not valid"
                     }
-                }
-            }
-        },
-        "/topologies/:topologyId": {
-            "get": {
+                },
                 "security": [
                     {
                         "BasicAuth": []
                     }
-                ],
+                ]
+            }
+        },
+        "/topologies/:topologyId": {
+            "get": {
                 "produces": [
                     "application/json"
                 ],
@@ -674,16 +669,16 @@ const docTemplate = `{
                     "498": {
                         "description": "The provided access token is not valid"
                     }
-                }
-            }
-        },
-        "/topologies/{id}": {
-            "delete": {
+                },
                 "security": [
                     {
                         "BasicAuth": []
                     }
-                ],
+                ]
+            }
+        },
+        "/topologies/{id}": {
+            "delete": {
                 "produces": [
                     "application/json"
                 ],
@@ -722,14 +717,14 @@ const docTemplate = `{
                     "498": {
                         "description": "The provided access token is not valid"
                     }
-                }
-            },
-            "patch": {
+                },
                 "security": [
                     {
                         "BasicAuth": []
                     }
-                ],
+                ]
+            },
+            "patch": {
                 "consumes": [
                     "application/json"
                 ],
@@ -780,16 +775,16 @@ const docTemplate = `{
                     "498": {
                         "description": "The provided access token is not valid"
                     }
-                }
-            }
-        },
-        "/topologies/{topologyId}/files": {
-            "post": {
+                },
                 "security": [
                     {
                         "BasicAuth": []
                     }
-                ],
+                ]
+            }
+        },
+        "/topologies/{topologyId}/files": {
+            "post": {
                 "consumes": [
                     "application/json"
                 ],
@@ -837,16 +832,16 @@ const docTemplate = `{
                     "498": {
                         "description": "The provided access token is not valid"
                     }
-                }
-            }
-        },
-        "/topologies/{topologyId}/files/{bindFileId}": {
-            "delete": {
+                },
                 "security": [
                     {
                         "BasicAuth": []
                     }
-                ],
+                ]
+            }
+        },
+        "/topologies/{topologyId}/files/{bindFileId}": {
+            "delete": {
                 "produces": [
                     "application/json"
                 ],
@@ -892,14 +887,14 @@ const docTemplate = `{
                     "498": {
                         "description": "The provided access token is not valid"
                     }
-                }
-            },
-            "patch": {
+                },
                 "security": [
                     {
                         "BasicAuth": []
                     }
-                ],
+                ]
+            },
+            "patch": {
                 "produces": [
                     "application/json"
                 ],
@@ -954,16 +949,16 @@ const docTemplate = `{
                     "498": {
                         "description": "The provided access token is not valid"
                     }
-                }
-            }
-        },
-        "/users": {
-            "post": {
+                },
                 "security": [
                     {
                         "BasicAuth": []
                     }
-                ],
+                ]
+            }
+        },
+        "/users": {
+            "post": {
                 "consumes": [
                     "application/json"
                 ],
@@ -1010,7 +1005,12 @@ const docTemplate = `{
                     "498": {
                         "description": "The provided access token is not valid"
                     }
-                }
+                },
+                "security": [
+                    {
+                        "BasicAuth": []
+                    }
+                ]
             }
         },
         "/users/login/auth-config": {

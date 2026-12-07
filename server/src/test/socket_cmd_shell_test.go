@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/antimony-team/antimony/server/src/deployment"
+	"github.com/antimony-team/antimony/server/src/deployment/dummy"
 )
 
 // shellControlDTO mirrors the unexported shellControlData sent on /shell-control.
@@ -255,7 +256,7 @@ func TestOpenShellCommand_NonRunningLabIsRejected(t *testing.T) {
 
 func TestOpenShellCommand_NodeThatIsNotReadyIsRejected(t *testing.T) {
 	// Nothing listens on the node, so its startup probe keeps waiting and the node doesn't become ready
-	h := NewHarness(t, WithProvider(func(p *deployment.DummyProvider) {
+	h := NewHarness(t, WithProvider(func(p *dummy.Provider) {
 		p.ExecFn = func(string, string, []string) (string, int, error) {
 			return "ssh: connect to host localhost port 22: Connection refused", 255, nil
 		}
@@ -400,7 +401,7 @@ func TestOpenShellCommand_ProviderFailureIsReported(t *testing.T) {
 	h.DeployLab(LabAdminID)
 
 	h.Provider.ExecInteractiveFn = func(string, string, []string) (deployment.ShellExecSession, error) {
-		return nil, deployment.ErrDummyProvider
+		return nil, dummy.ErrProvider
 	}
 
 	client := h.Dial("/cmd", h.Seed.Admin.Token)
@@ -560,7 +561,7 @@ func TestCloseShellCommand_OwnerCanCloseFromASecondConnection(t *testing.T) {
  */
 
 // requireSize asserts that the last size a shell session was set to is the given one.
-func requireSize(t *testing.T, session *deployment.DummyShellSession, cols uint, rows uint) {
+func requireSize(t *testing.T, session *dummy.ShellSession, cols uint, rows uint) {
 	t.Helper()
 
 	resizes := session.Resizes()
@@ -935,7 +936,7 @@ func TestShellData_HasABacklogOfPreviousOutput(t *testing.T) {
 
 // failingSession is a node session whose output ends with an error, like a connection to the node that drops.
 type failingSession struct {
-	*deployment.DummyShellSession
+	*dummy.ShellSession
 }
 
 func (failingSession) Read([]byte) (int, error) {
@@ -947,7 +948,7 @@ func TestShellData_AFailedShellIsReportedAndRemoved(t *testing.T) {
 
 	h.DeployLab(LabAdminID)
 
-	failing := failingSession{deployment.CreateDummyShellSession()}
+	failing := failingSession{dummy.CreateShellSession()}
 	h.Provider.ExecInteractiveFn = func(string, string, []string) (deployment.ShellExecSession, error) {
 		return failing, nil
 	}
@@ -981,7 +982,7 @@ func TestOpenShellCommand_ConcurrentOpensStayWithinTheLimit(t *testing.T) {
 	h.Provider.ExecInteractiveFn = func(string, string, []string) (deployment.ShellExecSession, error) {
 		opening.Add(1)
 		<-release
-		return deployment.CreateDummyShellSession(), nil
+		return dummy.CreateShellSession(), nil
 	}
 
 	first := h.Dial("/cmd", h.Seed.Admin.Token)
@@ -1007,7 +1008,7 @@ func TestOpenShellCommand_AFailedOpenFreesItsSlot(t *testing.T) {
 	h.DeployLab(LabAdminID)
 
 	h.Provider.ExecInteractiveFn = func(string, string, []string) (deployment.ShellExecSession, error) {
-		return nil, deployment.ErrDummyProvider
+		return nil, dummy.ErrProvider
 	}
 
 	client := h.Dial("/cmd", h.Seed.Admin.Token)
