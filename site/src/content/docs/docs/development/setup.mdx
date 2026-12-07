@@ -35,7 +35,7 @@ The development ports differ from those of the [Docker deployment](/docs/deploym
 
 - [Go](https://go.dev/) 1.26
 - [Task](https://taskfile.dev/)
-- [containerlab](https://containerlab.dev/install/) and Docker, for deploying real labs
+- Docker, for deploying real labs. The server deploys them with containerlab's Go library, so the `containerlab` command isn't needed.
 - [golangci-lint](https://golangci-lint.run/) for linting
 
 ### Run it
@@ -164,7 +164,7 @@ task e2e-report             # open the last report
 
 Tests of bugs that aren't fixed yet are marked with `knownBug()` and expected to fail. The interface's `e2e/README.md` explains how to write tests. To test against a server image instead, set `SB_E2E_BACKEND_IMAGE=<image>`, for example `antimony-server:dev` after `task build-docker` in `server/`.
 
-The tests in `e2e/provider/` deploy labs with a real containerlab instead and check the nodes, shells and stats in the interface. The server runs as root for containerlab, so they need containerlab, the `alpine:latest` image and sudo without a password prompt. `task e2e-provider` runs `sudo -v` first and then `yarn e2e:provider`. They only clean up labs they created themselves.
+The tests in `e2e/provider/` deploy labs with a real containerlab instead and check the nodes, shells and stats in the interface. The server runs as root for containerlab, so they need Docker, the `alpine:latest` image and sudo without a password prompt. `task e2e-provider` runs `sudo -v` first and then `yarn e2e:provider`. They only clean up labs they created themselves.
 
 ## Documentation
 
