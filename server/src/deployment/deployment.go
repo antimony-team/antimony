@@ -32,6 +32,10 @@ type Provider interface {
 		onLog LogFunc,
 	) error
 
+	// Release removes what destroying a lab left on the provider, such as a management network on Docker that was
+	// still in use. It's called when the lab is deleted, and succeeds for a lab that has nothing left.
+	Release(ctx context.Context, instanceName string) error
+
 	// InspectLabs inspects multiple labs and returns a list of [InspectContainer] of all currently running labs indexed by their instance names.
 	InspectLabs(
 		ctx context.Context,

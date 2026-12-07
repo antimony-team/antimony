@@ -18,6 +18,7 @@ import (
 	"github.com/antimony-team/antimony/server/src/deployment/clab/mgmt"
 	"github.com/antimony-team/antimony/server/src/deployment/clab/stats"
 	"github.com/antimony-team/antimony/server/src/utils"
+	"github.com/antimony-team/antimony/server/src/utils/serverlog"
 )
 
 // dockerRuntime deploys the labs to this host's Docker. The nodes are containers on this host, Antimony reaches them on
@@ -84,10 +85,12 @@ func (r *dockerRuntime) deploy(
 }
 
 // destroy loads the lab from its topology. The bind mounts of a lab that is destroyed don't have to exist anymore.
+// Containerlab leaves the lab's management network, which is removed afterward. If another lab still uses it as its
+// management network, it stays until the lab is deleted.
 func (r *dockerRuntime) destroy(
 	ctx context.Context,
 	topologyFile string,
-	_ string,
+	instanceName string,
 	onLog deployment.LogFunc,
 ) error {
 	clab, err := r.createClab(
@@ -99,7 +102,20 @@ func (r *dockerRuntime) destroy(
 		return err
 	}
 
-	return clab.Destroy(withClabLog(ctx, onLog))
+	if err := clab.Destroy(withClabLog(ctx, onLog)); err != nil {
+		return err
+	}
+
+	if err := r.mgmt.Remove(ctx, instanceName); err != nil {
+		onLog.Log(serverlog.CreateAntimonyLog(
+			serverlog.WarningLevel,
+			"Failed to remove management network",
+			"network", instanceName,
+			"err", err.Error(),
+		))
+	}
+
+	return nil
 }
 
 // getLabOptions load the topology file the lab's containers were deployed from, their label holds its path. The file's
@@ -205,4 +221,9 @@ func (r *dockerRuntime) targetResolver(
 // mgmtNetwork returns the subnets of a lab's management network, which it creates if the lab doesn't have one yet.
 func (r *dockerRuntime) mgmtNetwork(ctx context.Context, instanceName string) (mgmt.Subnets, error) {
 	return r.mgmt.Network(ctx, instanceName)
+}
+
+// removeMgmtNetwork removes the lab's management network, if destroying the lab left it.
+func (r *dockerRuntime) removeMgmtNetwork(ctx context.Context, instanceName string) error {
+	return r.mgmt.Remove(ctx, instanceName)
 }

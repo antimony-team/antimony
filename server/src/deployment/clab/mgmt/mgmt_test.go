@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -231,6 +232,74 @@ func TestEnsureMgmtNetwork_KeepsAManagementNetworkSetInTheTopology(t *testing.T)
 	assert.Contains(t, logs.all()[0], "network=custom")
 }
 
+// labDeployedBefore is the topology of a lab whose earlier deployment wrote its management network into it
+const labDeployedBefore = `name: demo
+mgmt:
+  network: demo
+  ipv4-subnet: 10.200.5.0/24
+  ipv6-subnet: fd00:200:0:5::/64
+`
+
+func TestEnsureMgmtNetwork_GivesALabDeployedBeforeItsSubnetsBack(t *testing.T) {
+	networks := createFakeNetworks()
+	allocator := &Allocator{client: networks, ranges: testMgmt}
+	topologyFile := writeTopology(t, labDeployedBefore)
+
+	require.NoError(t, allocator.Ensure(context.Background(), topologyFile, "demo", nil))
+
+	require.Contains(t, networks.created, "demo")
+	assert.Equal(t, []network.IPAMConfig{
+		{Subnet: "10.200.5.0/24"},
+		{Subnet: "fd00:200:0:5::/64"},
+	}, networks.created["demo"].IPAM.Config)
+	assert.Equal(t, "10.200.5.0/24", readMgmt(t, topologyFile)["ipv4-subnet"])
+}
+
+func TestEnsureMgmtNetwork_GivesALabDeployedBeforeOtherSubnetsIfItsOnesAreTaken(t *testing.T) {
+	networks := createFakeNetworks("10.200.5.0/24")
+	allocator := &Allocator{client: networks, ranges: testMgmt}
+	topologyFile := writeTopology(t, labDeployedBefore)
+
+	require.NoError(t, allocator.Ensure(context.Background(), topologyFile, "demo", nil))
+
+	assert.Equal(t, map[string]any{
+		"network":     "demo",
+		"ipv4-subnet": "10.200.0.0/24",
+		"ipv6-subnet": "fd00:200::/64",
+	}, readMgmt(t, topologyFile))
+}
+
+func TestEnsureMgmtNetwork_DoesNotReuseSubnetsOutsideTheRanges(t *testing.T) {
+	networks := createFakeNetworks()
+	allocator := &Allocator{client: networks, ranges: testMgmt}
+	topologyFile := writeTopology(t, strings.ReplaceAll(labDeployedBefore, "10.200.5.0/24", "172.31.5.0/24"))
+
+	require.NoError(t, allocator.Ensure(context.Background(), topologyFile, "demo", nil))
+
+	assert.Equal(t, "10.200.0.0/24", readMgmt(t, topologyFile)["ipv4-subnet"])
+}
+
+func TestEnsureMgmtNetwork_UsesTheLabsNetworkIfItStillExists(t *testing.T) {
+	networks := createFakeNetworks()
+	allocator := &Allocator{client: networks, ranges: testMgmt}
+	_, err := networks.NetworkCreate(context.Background(), "demo", network.CreateOptions{
+		IPAM: &network.IPAM{Config: []network.IPAMConfig{{Subnet: "10.200.5.0/24"}}},
+	})
+	require.NoError(t, err)
+	logs := &logCollector{}
+	topologyFile := writeTopology(t, labDeployedBefore)
+
+	require.NoError(t, allocator.Ensure(context.Background(), topologyFile, "demo", logs.log))
+
+	assert.Len(t, networks.created, 1)
+	content, err := os.ReadFile(topologyFile)
+	require.NoError(t, err)
+	assert.Equal(t, labDeployedBefore, string(content))
+
+	require.Len(t, logs.all(), 1)
+	assert.Contains(t, logs.all()[0], "Using the lab's management network")
+}
+
 func TestEnsureMgmtNetwork_KeepsOtherManagementSettings(t *testing.T) {
 	allocator := &Allocator{client: createFakeNetworks(), ranges: testMgmt}
 	topologyFile := writeTopology(t, "name: demo\nmgmt:\n  mtu: 9000\n")
@@ -279,6 +348,37 @@ func TestEnsureMgmtNetwork_FailsForATopologyThatIsNoMapping(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestRemoveMgmtNetwork_FreesTheSubnetsOfTheLab(t *testing.T) {
+	networks := createFakeNetworks()
+	allocator := &Allocator{client: networks, ranges: testMgmt}
+	first := writeTopology(t, "name: one\n")
+	require.NoError(t, allocator.Ensure(context.Background(), first, "one", nil))
+
+	require.NoError(t, allocator.Remove(context.Background(), "one"))
+
+	assert.NotContains(t, networks.created, "one")
+
+	second := writeTopology(t, "name: two\n")
+	require.NoError(t, allocator.Ensure(context.Background(), second, "two", nil))
+	assert.Equal(t, readMgmt(t, first)["ipv4-subnet"], readMgmt(t, second)["ipv4-subnet"])
+	assert.Equal(t, readMgmt(t, first)["ipv6-subnet"], readMgmt(t, second)["ipv6-subnet"])
+}
+
+func TestRemoveMgmtNetwork_SucceedsForALabWithoutNetwork(t *testing.T) {
+	allocator := &Allocator{client: createFakeNetworks(), ranges: testMgmt}
+
+	assert.NoError(t, allocator.Remove(context.Background(), "demo"))
+}
+
+func TestRemoveMgmtNetwork_ReportsOtherDockerErrors(t *testing.T) {
+	networks := createFakeNetworks()
+	networks.removeErr = errors.New("error while removing network: network demo has active endpoints")
+	allocator := &Allocator{client: networks, ranges: testMgmt}
+
+	assert.ErrorContains(t, allocator.Remove(context.Background(), "demo"), "active endpoints")
+}
+
+// logCollector records the lines the allocator writes to a log stream.
 type logCollector struct {
 	mu    sync.Mutex
 	lines []string

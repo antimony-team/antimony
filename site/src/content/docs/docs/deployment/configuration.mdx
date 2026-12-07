@@ -110,7 +110,7 @@ The `dummy` provider deploys nothing. It simulates labs with fake nodes, logs an
 
 Every running lab gets its own isolated management network, so the nodes of different labs can't get the same address or reach each other over the management network. The networks are taken from these ranges, which must not overlap with any other network on the host, including other Docker networks. An invalid value stops the server.
 
-These settings are only used by the `containerlab` provider, which creates the networks as Docker networks.
+These settings are only used by the `containerlab` provider, which creates the networks as Docker networks when the labs are deployed and removes them when they're destroyed. A lab that is deployed again gets the same subnets if they're still free.
 
 | Key | Default | Description |
 | --- | --- | --- |

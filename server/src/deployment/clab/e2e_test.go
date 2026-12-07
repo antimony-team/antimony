@@ -19,7 +19,9 @@ import (
 	"testing"
 	"time"
 
+	cerrdefs "github.com/containerd/errdefs"
 	"github.com/docker/docker/api/types/container"
+	"github.com/docker/docker/api/types/network"
 	"github.com/docker/docker/client"
 	"github.com/google/gopacket"
 	"github.com/google/gopacket/layers"
@@ -129,6 +131,7 @@ func TestProviderE2E(t *testing.T) {
 	}
 
 	t.Run("Destroy", lab.testDestroy)
+	t.Run("Release", lab.testRelease)
 }
 
 func createE2ELab(t *testing.T) *e2eLab {
@@ -171,6 +174,9 @@ func createE2ELab(t *testing.T) *e2eLab {
 
 		if err := lab.provider.Destroy(ctx, lab.topologyFile, lab.name, nil); err != nil {
 			t.Logf("cleaning up lab %s failed: %v", lab.name, err)
+		}
+		if err := lab.provider.Release(ctx, lab.name); err != nil {
+			t.Logf("releasing lab %s failed: %v", lab.name, err)
 		}
 	})
 
@@ -652,6 +658,7 @@ func (l *e2eLab) testTopologyEnv(t *testing.T) {
 func (l *e2eLab) testRedeploy(t *testing.T) {
 	// Redeploying starts over, a file left in a node is gone afterward
 	l.mustExec(t, "host1", "touch", "/tmp/before-redeploy")
+	subnet := l.mgmtSubnet(t, "host1")
 
 	ctx, cancel := context.WithTimeout(t.Context(), l.deployTimeout)
 	defer cancel()
@@ -666,6 +673,11 @@ func (l *e2eLab) testRedeploy(t *testing.T) {
 	_, code, err := l.provider.Exec(t.Context(), l.name, "host1", []string{"test", "-e", "/tmp/before-redeploy"})
 	require.NoError(t, err)
 	assert.Equal(t, 1, code, "the node wasn't recreated")
+
+	// The lab gets its management network back, clabernetes gives the pods new addresses anywhere
+	if l.dockerClient() != nil {
+		assert.Equal(t, subnet, l.mgmtSubnet(t, "host1"), "the lab must get its management subnet back")
+	}
 }
 
 // testMissingNodeContainer removes a node's container behind the provider's back, the rest of the lab stays usable.
@@ -701,8 +713,13 @@ func (l *e2eLab) testDestroy(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
 	defer cancel()
 
+	// Only a lab on Docker has a management network of its own
+	require.Equal(t, l.dockerClient() != nil, l.mgmtNetworkExists(t))
+
 	logs := &logCollector{}
 	require.NoError(t, l.provider.Destroy(ctx, l.topologyFile, l.name, logs.log))
+
+	assert.False(t, l.mgmtNetworkExists(t), "destroying the lab must remove its management network")
 
 	_, err := l.provider.InspectLab(ctx, l.topologyFile, l.name, nil)
 	require.ErrorIs(t, err, utils.ErrLabNotRunning)
@@ -716,6 +733,24 @@ func (l *e2eLab) testDestroy(t *testing.T) {
 
 	t.Run("destroying it again succeeds", func(t *testing.T) {
 		assert.NoError(t, l.provider.Destroy(ctx, l.topologyFile, l.name, nil))
+	})
+}
+
+func (l *e2eLab) testRelease(t *testing.T) {
+	ctx := t.Context()
+
+	// A network that destroying the lab couldn't remove, because another lab still used it, or that an earlier version
+	// left behind
+	if client := l.dockerClient(); client != nil {
+		_, err := client.NetworkCreate(ctx, l.name, network.CreateOptions{})
+		require.NoError(t, err)
+	}
+
+	require.NoError(t, l.provider.Release(ctx, l.name))
+	assert.False(t, l.mgmtNetworkExists(t), "releasing the lab must remove its management network")
+
+	t.Run("releasing it again succeeds", func(t *testing.T) {
+		assert.NoError(t, l.provider.Release(ctx, l.name))
 	})
 }
 
@@ -734,6 +769,36 @@ func (l *e2eLab) dockerClient() client.APIClient {
 	}
 
 	return provider.shared.Runtimes[clabdocker.RuntimeName].(*clabdocker.DockerRuntime).Client
+}
+
+// mgmtNetworkExists reports whether the lab's management network exists, which only labs on Docker have.
+func (l *e2eLab) mgmtNetworkExists(t *testing.T) bool {
+	t.Helper()
+
+	docker := l.dockerClient()
+	if docker == nil {
+		return false
+	}
+
+	_, err := docker.NetworkInspect(t.Context(), l.name, network.InspectOptions{})
+	if cerrdefs.IsNotFound(err) {
+		return false
+	}
+	require.NoError(t, err)
+
+	return true
+}
+
+// mgmtSubnet returns the IPv4 subnet of the management network the node is in.
+func (l *e2eLab) mgmtSubnet(t *testing.T, node string) netip.Prefix {
+	t.Helper()
+
+	container, err := l.provider.InspectNode(t.Context(), l.topologyFile, l.name, node, nil)
+	require.NoError(t, err)
+	addr, err := netip.ParseAddr(container.IPv4Address)
+	require.NoError(t, err)
+
+	return netip.PrefixFrom(addr, e2eMgmt.IPv4Prefix).Masked()
 }
 
 func (l *e2eLab) mustExec(t *testing.T, node string, cmd ...string) string {

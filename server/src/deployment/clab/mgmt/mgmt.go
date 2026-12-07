@@ -40,7 +40,8 @@ func CreateAllocator(client client.APIClient, ranges config.MgmtConfig) *Allocat
 }
 
 // Ensure assigns the lab a management network of its own, unless its topology already defines one. The
-// network is created in Docker and written into the topology, containerlab then uses the existing network.
+// network is created in Docker and written into the topology, containerlab then uses the existing network. A lab that
+// was deployed before gets the subnets it had back, if they're still free, since destroying it removed its network.
 func (a *Allocator) Ensure(
 	ctx context.Context,
 	topologyFile string,
@@ -80,11 +81,35 @@ func (a *Allocator) Ensure(
 	}
 	root := document.Content[0]
 
-	if hasMgmtNetwork(root, instanceName, onLog) {
+	previous, isOwn := ownMgmtNetwork(root, instanceName)
+
+	// A network in the topology that isn't the lab's own was set by an admin
+	if !isOwn && hasMgmtNetwork(root, instanceName, onLog) {
 		return nil
 	}
 
-	mgmt, err := a.createNetwork(ctx, instanceName)
+	if isOwn {
+		_, err := a.client.NetworkInspect(ctx, instanceName, network.InspectOptions{})
+		if err == nil {
+			onLog.Log(serverlog.CreateAntimonyLog(
+				serverlog.InfoLevel,
+				"Using the lab's management network",
+				"network", instanceName,
+			))
+			return nil
+		}
+		if !cerrdefs.IsNotFound(err) {
+			onLog.Log(serverlog.CreateAntimonyLog(
+				serverlog.ErrorLevel,
+				"Failed to inspect management network",
+				"instance", instanceName,
+				"err", err.Error(),
+			))
+			return err
+		}
+	}
+
+	mgmt, err := a.createNetwork(ctx, instanceName, previous)
 	if err != nil {
 		onLog.Log(serverlog.CreateAntimonyLog(
 			serverlog.ErrorLevel,
@@ -131,12 +156,13 @@ func (a *Allocator) Ensure(
 func (a *Allocator) Network(ctx context.Context, instanceName string) (Subnets, error) {
 	existing, err := a.client.NetworkInspect(ctx, instanceName, network.InspectOptions{})
 	if cerrdefs.IsNotFound(err) {
-		return a.createNetwork(ctx, instanceName)
+		return a.createNetwork(ctx, instanceName, Subnets{})
 	}
 	if err != nil {
 		return Subnets{}, err
 	}
 
+	// A network that destroying the lab couldn't remove is used as it is
 	var subnets Subnets
 	for _, ipam := range existing.IPAM.Config {
 		if prefix, err := netip.ParsePrefix(ipam.Subnet); err == nil {
@@ -154,25 +180,44 @@ func (a *Allocator) Network(ctx context.Context, instanceName string) (Subnets, 
 	return subnets, nil
 }
 
-// createNetwork creates the lab's management network with the first subnets of the ranges that Docker accepts. Docker
-// rejects subnets that overlap any other network, so deploys that run at the same time can't get the same one.
-func (a *Allocator) createNetwork(ctx context.Context, instanceName string) (Subnets, error) {
+// Remove removes the lab's management network, which frees its subnets. Containerlab only removes the networks it
+// created itself. A lab that isn't deployed or whose topology sets a network of its own has none.
+func (a *Allocator) Remove(ctx context.Context, instanceName string) error {
+	err := a.client.NetworkRemove(ctx, instanceName)
+	if cerrdefs.IsNotFound(err) {
+		return nil
+	}
+
+	return err
+}
+
+// createNetwork creates the lab's management network with the first subnets of the ranges that Docker accepts,
+// starting with the previous ones if they're in the ranges. Docker rejects subnets that overlap any other network, so
+// deploys that run at the same time can't get the same one.
+func (a *Allocator) createNetwork(ctx context.Context, instanceName string, previous Subnets) (Subnets, error) {
 	count := 1 << (a.ranges.IPv4Prefix - a.ranges.IPv4.Bits())
+
+	candidates := make([]Subnets, 0, count+1)
+	if a.inRanges(previous) {
+		candidates = append(candidates, previous)
+	}
 	for i := range count {
-		subnets := Subnets{
+		candidates = append(candidates, Subnets{
 			IPv4: nthSubnet(a.ranges.IPv4, a.ranges.IPv4Prefix, i),
 			IPv6: nthSubnet(a.ranges.IPv6, a.ranges.IPv6Prefix, i),
-		}
+		})
+	}
 
+	for _, candidate := range candidates {
 		_, err := a.client.NetworkCreate(ctx, instanceName, network.CreateOptions{
 			EnableIPv6: new(true),
 			IPAM: &network.IPAM{Config: []network.IPAMConfig{
-				{Subnet: subnets.IPv4.String()},
-				{Subnet: subnets.IPv6.String()},
+				{Subnet: candidate.IPv4.String()},
+				{Subnet: candidate.IPv6.String()},
 			}},
 		})
 		if err == nil {
-			return subnets, nil
+			return candidate, nil
 		}
 		if !isPoolOverlap(err) {
 			return Subnets{}, err
@@ -180,6 +225,13 @@ func (a *Allocator) createNetwork(ctx context.Context, instanceName string) (Sub
 	}
 
 	return Subnets{}, fmt.Errorf("no free management network left in %s", a.ranges.IPv4)
+}
+
+// inRanges reports whether the subnets are lab networks of the configured ranges.
+func (a *Allocator) inRanges(subnets Subnets) bool {
+	return subnets.IPv4.IsValid() && subnets.IPv6.IsValid() &&
+		subnets.IPv4.Bits() == a.ranges.IPv4Prefix && a.ranges.IPv4.Contains(subnets.IPv4.Addr()) &&
+		subnets.IPv6.Bits() == a.ranges.IPv6Prefix && a.ranges.IPv6.Contains(subnets.IPv6.Addr())
 }
 
 // isPoolOverlap reports whether Docker rejected a network because a subnet overlaps another network.
@@ -195,6 +247,29 @@ func nthSubnet(pool netip.Prefix, bits int, n int) netip.Prefix {
 
 	subnetAddr, _ := netip.AddrFromSlice(sum)
 	return netip.PrefixFrom(subnetAddr, bits)
+}
+
+// ownMgmtNetwork returns the subnets of the lab's own management network, which an earlier deployment wrote into the
+// topology. The bool is false if the topology sets no network or another one.
+func ownMgmtNetwork(root *yaml.Node, instanceName string) (Subnets, bool) {
+	mgmt := utils.MappingValue(root, "mgmt")
+	if mgmt == nil || mgmt.Kind != yaml.MappingNode {
+		return Subnets{}, false
+	}
+
+	if name := utils.MappingValue(mgmt, "network"); name == nil || name.Value != instanceName {
+		return Subnets{}, false
+	}
+
+	var previous Subnets
+	if ipv4 := utils.MappingValue(mgmt, "ipv4-subnet"); ipv4 != nil {
+		previous.IPv4, _ = netip.ParsePrefix(ipv4.Value)
+	}
+	if ipv6 := utils.MappingValue(mgmt, "ipv6-subnet"); ipv6 != nil {
+		previous.IPv6, _ = netip.ParsePrefix(ipv6.Value)
+	}
+
+	return previous, true
 }
 
 // hasMgmtNetwork reports whether the topology defines the network or a subnet of its management network.

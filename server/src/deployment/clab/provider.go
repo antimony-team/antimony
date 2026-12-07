@@ -145,6 +145,17 @@ func (p *Provider) Destroy(
 	return p.runtime.destroy(ctx, topologyFile, instanceName, onLog)
 }
 
+// Release removes the management network that destroying the lab left, which only the labs on Docker have. That's a
+// network still in use when the lab was destroyed, or one that an earlier version of Antimony didn't remove.
+func (p *Provider) Release(ctx context.Context, instanceName string) error {
+	allocator, ok := p.runtime.(mgmtAllocator)
+	if !ok {
+		return nil
+	}
+
+	return allocator.removeMgmtNetwork(ctx, instanceName)
+}
+
 func (p *Provider) InspectLabs(
 	ctx context.Context,
 	onLog deployment.LogFunc,
@@ -373,6 +384,7 @@ func (p *Provider) GetNetworkInterfaces(
 // mgmtAllocator is a clabRuntime that gives every lab a management network of its own.
 type mgmtAllocator interface {
 	mgmtNetwork(ctx context.Context, instanceName string) (mgmt.Subnets, error)
+	removeMgmtNetwork(ctx context.Context, instanceName string) error
 }
 
 // MgmtNetwork returns the subnets of a lab's management network, which it creates if the lab doesn't have one yet.

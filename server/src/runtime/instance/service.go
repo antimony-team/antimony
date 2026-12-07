@@ -1652,6 +1652,11 @@ func (s *Service) GetInstanceNode(
 	return nodeCopy, targetInstance.Name, nil
 }
 
+// ReleaseLab removes what destroying the lab left on the provider, such as its management network on Docker.
+func (s *Service) ReleaseLab(lab *lab.Lab) error {
+	return s.deploymentProvider.Release(s.ctx, lab.InstanceName)
+}
+
 func (s *Service) IsRunning(labId string) bool {
 	s.instancesMutex.Lock()
 	defer s.instancesMutex.Unlock()

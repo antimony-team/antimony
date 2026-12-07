@@ -142,6 +142,9 @@ func (e *e2eEnv) createLab(t *testing.T, name string) string {
 		if err := e.Runtime.Destroy(ctx, topologyFile, instanceName, nil); err != nil {
 			t.Logf("cleaning up lab %s failed: %v", instanceName, err)
 		}
+		if err := e.Runtime.Release(ctx, instanceName); err != nil {
+			t.Logf("releasing lab %s failed: %v", instanceName, err)
+		}
 	})
 
 	return labId

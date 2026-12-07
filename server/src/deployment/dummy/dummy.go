@@ -73,6 +73,7 @@ type Provider struct {
 	DeployFn          func(topologyFile, instanceName string, onLog deployment.LogFunc) error
 	RedeployFn        func(topologyFile, instanceName string, onLog deployment.LogFunc) error
 	DestroyFn         func(topologyFile, instanceName string, onLog deployment.LogFunc) error
+	ReleaseFn         func(instanceName string) error
 	InspectLabsFn     func() (map[string][]deployment.InspectContainer, error)
 	InspectLabFn      func(topologyFile, instanceName string) ([]deployment.InspectContainer, error)
 	InspectNodeFn     func(topologyFile, instanceName, nodeName string) (deployment.InspectContainer, error)
@@ -330,6 +331,16 @@ func (p *Provider) Destroy(
 	p.mu.Lock()
 	delete(p.instances, instanceName)
 	p.mu.Unlock()
+
+	return nil
+}
+
+func (p *Provider) Release(_ context.Context, instanceName string) error {
+	p.record("Release", map[string]any{"instanceName": instanceName})
+
+	if p.ReleaseFn != nil {
+		return p.ReleaseFn(instanceName)
+	}
 
 	return nil
 }

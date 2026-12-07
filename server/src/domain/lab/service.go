@@ -32,6 +32,7 @@ type (
 		IsRunning(labId string) bool
 		CanDelete(labId string) bool
 		DestroyLab(lab *Lab) error
+		ReleaseLab(lab *Lab) error
 	}
 
 	Service struct {
@@ -360,6 +361,16 @@ func (s *Service) deleteLab(ctx context.Context, lab *Lab) error {
 		if err := s.runtimeService.DestroyLab(lab); err != nil {
 			return err
 		}
+	}
+
+	// Destroying the lab can leave its management network on Docker behind
+	if err := s.runtimeService.ReleaseLab(lab); err != nil {
+		s.statusMessageNamespace.SendToAdmins(*statusmessage.Warning(
+			"Lab Manager", fmt.Sprintf("Failed to release %s on the provider: %s", lab.Name, err.Error()),
+			"Failed to release lab on the provider", "lab", lab.UUID, "instance", lab.InstanceName, "topo", lab.Topology.Name,
+		))
+
+		return err
 	}
 
 	if err := s.storageManager.DeleteRunEnvironment(lab.UUID); err != nil {
