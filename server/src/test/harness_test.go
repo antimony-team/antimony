@@ -23,6 +23,7 @@ import (
 	"github.com/antimony-team/antimony/server/src/config"
 	"github.com/antimony-team/antimony/server/src/deployment"
 	"github.com/antimony-team/antimony/server/src/deployment/dummy"
+	"github.com/antimony-team/antimony/server/src/deployment/netlab"
 	"github.com/antimony-team/antimony/server/src/domain/collection"
 	"github.com/antimony-team/antimony/server/src/domain/device"
 	"github.com/antimony-team/antimony/server/src/domain/lab"
@@ -84,6 +85,8 @@ type Harness struct {
 
 	// Runtime is the provider the services run on, Provider unless WithRuntimeProvider replaced it
 	Runtime deployment.Provider
+	// Netlab deploys the netlab labs on Runtime, nil without WithNetlab
+	Netlab *netlab.Provider
 
 	LabEventBus *utils.EventBus[*lab.Lab]
 
@@ -142,6 +145,7 @@ type harnessOptions struct {
 	mgmt                 config.MgmtConfig
 	captureEnabled       bool
 	sshEnabled           bool
+	netlab               bool
 
 	seed          bool
 	withScheduler bool
@@ -269,6 +273,12 @@ func WithScheduler() HarnessOption {
 	return func(o *harnessOptions) { o.withScheduler = true }
 }
 
+// WithNetlab enables netlab topologies, whose labs netlab deploys on the provider the services run on. On the dummy,
+// the stub in testdata/netlab-stub stands in for netlab up and netlab down (see TestMain).
+func WithNetlab() HarnessOption {
+	return func(o *harnessOptions) { o.netlab = true }
+}
+
 //nolint:gocognit,maintidx // Wiring the whole service graph in dependency order is inherently linear.
 func NewHarness(t *testing.T, options ...HarnessOption) *Harness {
 	t.Helper()
@@ -318,6 +328,9 @@ func NewHarness(t *testing.T, options ...HarnessOption) *Harness {
 		Deployment: config.DeploymentConfig{
 			Provider: opts.deploymentProvider,
 			Mgmt:     opts.mgmt,
+			Netlab: config.NetlabConfig{
+				Enabled: opts.netlab,
+			},
 		},
 		Auth: config.AuthConfig{
 			Methods:            opts.authMethods,
@@ -397,6 +410,11 @@ func NewHarness(t *testing.T, options ...HarnessOption) *Harness {
 		runtimeProvider = opts.runtimeProvider
 	}
 
+	var netlabProvider *netlab.Provider
+	if opts.netlab {
+		netlabProvider = netlab.CreateClabProvider(runtimeProvider)
+	}
+
 	labEventBus := utils.CreateEventBus[*lab.Lab]()
 	startupEvents := recordLabEvents(t, labEventBus, labEventTopics...)
 
@@ -423,12 +441,11 @@ func NewHarness(t *testing.T, options ...HarnessOption) *Harness {
 		})
 
 		topologyService = topology.CreateService(
-			topologyRepo, userRepo, collectionRepo, schemaService, storageManager, policyEngine,
+			topologyRepo, userRepo, collectionRepo, schemaService, storageManager, policyEngine, cfg,
 		)
 
 		labService = lab.CreateService(
-			labRepo, userRepo, topologyRepo, schemaService, topologyService,
-			storageManager, cfg, labEventBus, policyEngine, statusMessages,
+			labRepo, userRepo, topologyRepo, topologyService, storageManager, cfg, labEventBus, statusMessages,
 		)
 	)
 
@@ -445,6 +462,7 @@ func NewHarness(t *testing.T, options ...HarnessOption) *Harness {
 		Sockets:             socketManager,
 		Provider:            provider,
 		Runtime:             runtimeProvider,
+		Netlab:              netlabProvider,
 		LabEventBus:         labEventBus,
 		StatusMessages:      statusMessages,
 		StartupEvents:       startupEvents,
@@ -472,7 +490,7 @@ func NewHarness(t *testing.T, options ...HarnessOption) *Harness {
 	// The runtime services must come after seeding for the same reason.
 	h.InstanceService = instance.CreateService(
 		cfg, schemaService, labRepo, topologyService, storageManager,
-		socketManager, labEventBus, statusMessages, runtimeProvider,
+		socketManager, labEventBus, statusMessages, runtimeProvider, netlabProvider,
 	)
 	t.Cleanup(h.InstanceService.Close)
 

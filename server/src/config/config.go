@@ -76,6 +76,7 @@ func (m *AuthMethod) UnmarshalText(b []byte) error {
 type DeploymentConfig struct {
 	Provider DeploymentProvider `yaml:"provider"`
 	Mgmt     MgmtConfig         `yaml:"mgmt"`
+	Netlab   NetlabConfig       `yaml:"netlab"`
 }
 
 type MgmtConfig struct {
@@ -83,6 +84,12 @@ type MgmtConfig struct {
 	IPv4Prefix int          `yaml:"ipv4Prefix"`
 	IPv6       netip.Prefix `yaml:"ipv6"`
 	IPv6Prefix int          `yaml:"ipv6Prefix"`
+}
+
+type NetlabConfig struct {
+	// Enabled allows netlab topologies. netlab runs code from the topologies on the server, so only admins can deploy
+	// them while the topology policy is on.
+	Enabled bool `yaml:"enabled"`
 }
 
 type SSHConfig struct {

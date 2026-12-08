@@ -17,5 +17,10 @@ type CaptureConfig struct {
 }
 
 type DeploymentConfig struct {
-	Provider string `json:"provider"`
+	Provider string       `json:"provider"`
+	Netlab   NetlabConfig `json:"netlab"`
+}
+
+type NetlabConfig struct {
+	Enabled bool `json:"enabled"`
 }

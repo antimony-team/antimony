@@ -1478,8 +1478,19 @@
 		"serverconfig.DeploymentConfig": {
 			"type": "object",
 			"properties": {
+				"netlab": {
+					"$ref": "#/definitions/serverconfig.NetlabConfig"
+				},
 				"provider": {
 					"type": "string"
+				}
+			}
+		},
+		"serverconfig.NetlabConfig": {
+			"type": "object",
+			"properties": {
+				"enabled": {
+					"type": "boolean"
 				}
 			}
 		},
@@ -1554,6 +1565,14 @@
 				},
 				"syncUrl": {
 					"type": "string"
+				},
+				"type": {
+					"description": "Type is the type of the definition, containerlab if it's missing. It can't be changed later.",
+					"allOf": [
+						{
+							"$ref": "#/definitions/topology.Type"
+						}
+					]
 				}
 			}
 		},
@@ -1573,6 +1592,17 @@
 					"type": "string"
 				}
 			}
+		},
+		"topology.Type": {
+			"type": "string",
+			"enum": [
+				"containerlab",
+				"netlab"
+			],
+			"x-enum-varnames": [
+				"containerlab",
+				"netlab"
+			]
 		},
 		"transport.BindFileOut": {
 			"type": "object",
@@ -1712,6 +1742,9 @@
 				},
 				"syncUrl": {
 					"type": "string"
+				},
+				"type": {
+					"$ref": "#/definitions/topology.Type"
 				}
 			}
 		},

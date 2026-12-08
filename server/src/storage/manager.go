@@ -16,7 +16,8 @@ import (
 )
 
 const (
-	ClabTopologyFile = "topology.clab.yaml"
+	ClabTopologyFile   = "topology.clab.yaml"
+	NetlabTopologyFile = "topology.yml"
 )
 
 type Manager struct {
@@ -238,7 +239,7 @@ func (m *Manager) delete(absolutePath string) error {
 // reservedBindFileNames are file and directory names that Antimony, containerlab, or netlab manage within a topology's
 // directory. These names are reserved and bind files can't be named after them.
 var reservedBindFileNames = []string{
-	// Antimony definitions and annotations (topology.clab.yaml is also the file netlab generates)
+	// Antimony definitions and annotations, of containerlab and netlab topologies
 	"topology.clab.yaml",
 	"topology.clab.yaml.annotations.json",
 	"topology.yml",
@@ -255,6 +256,8 @@ var reservedBindFileNames = []string{
 	"netlab.snapshot.pickle",
 	"netlab.snapshot.yml",
 	"netlab.lock",
+	"netlab.status.yaml",
+	"netlab.status.yaml.lock",
 
 	// files and directories netlab create generates
 	"hosts.yml",

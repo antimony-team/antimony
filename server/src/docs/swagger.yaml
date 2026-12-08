@@ -261,8 +261,15 @@ definitions:
     type: object
   serverconfig.DeploymentConfig:
     properties:
+      netlab:
+        $ref: '#/definitions/serverconfig.NetlabConfig'
       provider:
         type: string
+    type: object
+  serverconfig.NetlabConfig:
+    properties:
+      enabled:
+        type: boolean
     type: object
   serverconfig.SSHConfig:
     properties:
@@ -307,6 +314,11 @@ definitions:
         type: string
       syncUrl:
         type: string
+      type:
+        allOf:
+        - $ref: '#/definitions/topology.Type'
+        description: Type is the type of the definition, containerlab if it's missing.
+          It can't be changed later.
     required:
     - annotations
     - collectionId
@@ -324,6 +336,14 @@ definitions:
       syncUrl:
         type: string
     type: object
+  topology.Type:
+    enum:
+    - containerlab
+    - netlab
+    type: string
+    x-enum-varnames:
+    - containerlab
+    - netlab
   transport.BindFileOut:
     properties:
       content:
@@ -414,6 +434,8 @@ definitions:
         type: array
       syncUrl:
         type: string
+      type:
+        $ref: '#/definitions/topology.Type'
     type: object
   transport.UserOut:
     properties:

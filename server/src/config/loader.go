@@ -31,7 +31,16 @@ func Load(fileName string) (*AntimonyConfig, error) {
 }
 
 func validate(config *AntimonyConfig) error {
-	return validateMgmt(config.Deployment.Mgmt)
+	if err := validateMgmt(config.Deployment.Mgmt); err != nil {
+		return err
+	}
+
+	// netlab's provider for clabernetes isn't released yet
+	if config.Deployment.Netlab.Enabled && config.Deployment.Provider == DeploymentProviders.Clabernetes {
+		return errors.New("deployment.netlab.enabled isn't supported with the clabernetes provider yet")
+	}
+
+	return nil
 }
 
 func validateMgmt(mgmt MgmtConfig) error {
@@ -91,6 +100,9 @@ func defaultConfig() *AntimonyConfig {
 				IPv4Prefix: 24,
 				IPv6:       netip.MustParsePrefix("fd00:200::/48"),
 				IPv6Prefix: 64,
+			},
+			Netlab: NetlabConfig{
+				Enabled: false,
 			},
 		},
 		Server: ServerConfig{

@@ -312,3 +312,30 @@ func TestLoad_RejectsInvalidMgmt(t *testing.T) {
 		})
 	}
 }
+
+func TestLoad_NetlabIsDisabledByDefault(t *testing.T) {
+	loaded, err := Load(writeConfig(t, "server:\n  port: 9999\n"))
+	require.NoError(t, err)
+
+	assert.False(t, loaded.Deployment.Netlab.Enabled)
+}
+
+func TestLoad_NetlabCanBeEnabledWithTheContainerlabAndDummyProviders(t *testing.T) {
+	for _, provider := range []DeploymentProvider{DeploymentProviders.Containerlab, DeploymentProviders.Dummy} {
+		t.Run(string(provider), func(t *testing.T) {
+			loaded, err := Load(
+				writeConfig(t, "deployment:\n  provider: "+string(provider)+"\n  netlab:\n    enabled: true\n"),
+			)
+			require.NoError(t, err)
+
+			assert.True(t, loaded.Deployment.Netlab.Enabled)
+		})
+	}
+}
+
+func TestLoad_NetlabWithTheClabernetesProviderIsAnError(t *testing.T) {
+	_, err := Load(writeConfig(t, "deployment:\n  provider: clabernetes\n  netlab:\n    enabled: true\n"))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "netlab.enabled isn't supported with the clabernetes provider")
+}

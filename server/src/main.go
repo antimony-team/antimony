@@ -22,10 +22,12 @@ import (
 	socketio "github.com/zishang520/socket.io/servers/socket/v3"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/antimony-team/antimony/server/src/auth"
 	"github.com/antimony-team/antimony/server/src/config"
 	"github.com/antimony-team/antimony/server/src/deployment"
+	"github.com/antimony-team/antimony/server/src/deployment/netlab"
 	_ "github.com/antimony-team/antimony/server/src/docs"
 	"github.com/antimony-team/antimony/server/src/domain/collection"
 	"github.com/antimony-team/antimony/server/src/domain/device"
@@ -106,6 +108,7 @@ func main() {
 		socketManager      = socket.CreateManager(authManager)
 		storageManager     = storage.CreateManager(antimonyConfig, isDevMode)
 		deploymentProvider = createDeploymentProvider(antimonyConfig)
+		netlabProvider     = createNetlabProvider(antimonyConfig, deploymentProvider)
 	)
 
 	// The lab event bus allows communication of runtime and domain components with the scheduler.
@@ -152,18 +155,17 @@ func main() {
 			schemaService,
 			storageManager,
 			topologyPolicyEngine,
+			antimonyConfig,
 		)
 
 		labService = lab.CreateService(
 			labRepository,
 			userRepository,
 			topologyRepository,
-			schemaService,
 			topologyService,
 			storageManager,
 			antimonyConfig,
 			labEventBus,
-			topologyPolicyEngine,
 			statusMessageNamespace,
 		)
 	)
@@ -182,6 +184,7 @@ func main() {
 		topologyService,
 		labEventBus,
 		deploymentProvider,
+		netlabProvider,
 		statusMessageNamespace,
 	)
 
@@ -349,6 +352,7 @@ func createRuntime(
 	topologyService *topology.Service,
 	labEventBus *utils.EventBus[*lab.Lab],
 	deploymentProvider deployment.Provider,
+	netlabProvider *netlab.Provider,
 	statusMessageNamespace *socket.OutputNamespace[statusmessage.Message],
 ) (*instance.Service, *shell.Service) {
 	instanceService := instance.CreateService(
@@ -361,6 +365,7 @@ func createRuntime(
 		labEventBus,
 		statusMessageNamespace,
 		deploymentProvider,
+		netlabProvider,
 	)
 
 	shellService := shell.CreateService(config, labRepo, instanceService, socketManager, deploymentProvider)
@@ -409,6 +414,11 @@ func connectToDatabase(useLocalDatabase bool, config *config.AntimonyConfig) *go
 		os.Exit(1)
 	}
 
+	err = addTopologyTypes(db)
+	if err != nil {
+		log.Fatalf("Failed to add the topology types to database: %s", err.Error())
+	}
+
 	err = db.AutoMigrate(&lab.Lab{})
 	if err != nil {
 		log.Fatalf("Failed to migrate labs to database: %s", err.Error())
@@ -435,6 +445,38 @@ func connectToDatabase(useLocalDatabase bool, config *config.AntimonyConfig) *go
 	}
 
 	return db
+}
+
+// addTopologyTypes adds the type of their topology to the topologies and labs of a database from before the topology
+// types, which are all containerlab topologies. AutoMigrate can't add these columns to tables with rows, since they
+// have no default. It makes them NOT NULL once they're filled.
+func addTopologyTypes(db *gorm.DB) error {
+	columns := []struct {
+		model  any
+		table  string
+		column string
+	}{
+		{&topology.Topology{}, "topologies", "type"},
+		{&lab.Lab{}, "labs", "topology_type"},
+	}
+
+	return db.Transaction(func(tx *gorm.DB) error {
+		for _, c := range columns {
+			if !tx.Migrator().HasTable(c.model) || tx.Migrator().HasColumn(c.model, c.column) {
+				continue
+			}
+
+			table, column := clause.Table{Name: c.table}, clause.Column{Name: c.column}
+			if err := tx.Exec("ALTER TABLE ? ADD COLUMN ? text", table, column).Error; err != nil {
+				return err
+			}
+			if err := tx.Exec("UPDATE ? SET ? = ?", table, column, topology.Types.Containerlab).Error; err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
 }
 
 func startWebServer(server *http.Server, connection string, waitGroup *sync.WaitGroup) {

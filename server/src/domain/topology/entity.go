@@ -3,15 +3,19 @@ package topology
 import (
 	"gorm.io/gorm"
 
+	"github.com/antimony-team/antimony/server/src/utils"
+
 	"github.com/antimony-team/antimony/server/src/domain/collection"
 	"github.com/antimony-team/antimony/server/src/domain/user"
 	"github.com/antimony-team/antimony/server/src/policy"
+	"github.com/antimony-team/antimony/server/src/storage"
 )
 
 type Topology struct {
 	gorm.Model
 	UUID         string `gorm:"uniqueIndex;not null"`
 	Name         string `gorm:"index:idx_topologies_collection_name,unique,priority:2,where:deleted_at IS NULL;not null"`
+	Type         Type   `gorm:"not null"`
 	SyncUrl      string
 	Collection   collection.Collection
 	CollectionID uint `gorm:"index:idx_topologies_collection_name,unique,priority:1;not null"`
@@ -25,11 +29,47 @@ type Topology struct {
 	LastDeployFailed bool `gorm:"default:false;not null"`
 }
 
+// Type says whether a topology's definition is a containerlab or a netlab topology. It decides how the definition is
+// checked and how its labs are deployed. A topology keeps its type.
+type Type string
+
+const (
+	containerlab Type = "containerlab"
+	netlab       Type = "netlab"
+)
+
+var Types = struct {
+	Containerlab Type
+	Netlab       Type
+}{
+	Containerlab: containerlab,
+	Netlab:       netlab,
+}
+
+func (t *Type) UnmarshalText(b []byte) error {
+	parsed, err := utils.ParseEnum("topology type", string(b), containerlab, netlab)
+	*t = parsed
+	return err
+}
+
+// DefinitionFileName is the name of the source definition file of a topology of the type, both in the topology's
+// directory and in the run directories of its labs.
+func (t Type) DefinitionFileName() string {
+	if t == Types.Netlab {
+		return storage.NetlabTopologyFile
+	}
+
+	return storage.ClabTopologyFile
+}
+
 type TopologyIn struct {
 	Definition   *string `json:"definition"   binding:"required"`
 	Annotations  *string `json:"annotations"  binding:"required"`
 	SyncUrl      *string `json:"syncUrl"      binding:"required"`
 	CollectionId *string `json:"collectionId" binding:"required"`
+
+	// Type is the type of the definition, containerlab if it's missing. It can't be changed later.
+	Type *Type `json:"type"`
 }
 
 type TopologyInPartial struct {
@@ -41,6 +81,7 @@ type TopologyInPartial struct {
 
 type TopologyFull struct {
 	ID               string
+	Type             Type
 	Definition       string
 	Annotations      string
 	SyncUrl          string

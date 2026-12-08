@@ -14,14 +14,11 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/antimony-team/antimony/server/src/auth"
-	"github.com/antimony-team/antimony/server/src/clabtypes"
 	"github.com/antimony-team/antimony/server/src/config"
 	"github.com/antimony-team/antimony/server/src/deployment/clab/mgmt"
-	"github.com/antimony-team/antimony/server/src/domain/schema"
 	"github.com/antimony-team/antimony/server/src/domain/statusmessage"
 	"github.com/antimony-team/antimony/server/src/domain/topology"
 	"github.com/antimony-team/antimony/server/src/domain/user"
-	"github.com/antimony-team/antimony/server/src/policy"
 	"github.com/antimony-team/antimony/server/src/socket"
 	"github.com/antimony-team/antimony/server/src/storage"
 	"github.com/antimony-team/antimony/server/src/utils"
@@ -34,6 +31,16 @@ type (
 		IsRunning(labId string) bool
 		CanDelete(labId string) bool
 		DestroyLab(lab *Lab) error
+
+		// CreateNetlabTopology runs netlab create for a lab of a netlab topology and returns the containerlab topology
+		// netlab generated, which the lab deploys.
+		CreateNetlabTopology(
+			ctx context.Context,
+			lab *Lab,
+			netlabTopologyFile string,
+			labRunDirectory string,
+			subnets mgmt.Subnets,
+		) (string, error)
 	}
 
 	Service struct {
@@ -42,15 +49,12 @@ type (
 		repo            *Repository
 		userRepo        *user.Repository
 		topologyRepo    *topology.Repository
-		schemaService   *schema.Service
 		topologyService *topology.Service
 		storageManager  *storage.Manager
 
 		runtimeService RuntimeService
 
 		labEventBus *utils.EventBus[*Lab]
-
-		topologyPolicyEngine *policy.Engine
 
 		statusMessageNamespace *socket.OutputNamespace[statusmessage.Message]
 
@@ -65,12 +69,10 @@ func CreateService(
 	repo *Repository,
 	userRepo *user.Repository,
 	topologyRepo *topology.Repository,
-	schemaService *schema.Service,
 	topologyService *topology.Service,
 	storageManager *storage.Manager,
 	config *config.AntimonyConfig,
 	labEventBus *utils.EventBus[*Lab],
-	topologyPolicyEngine *policy.Engine,
 	statusMessageNamespace *socket.OutputNamespace[statusmessage.Message],
 ) *Service {
 	labService := &Service{
@@ -78,12 +80,10 @@ func CreateService(
 		repo:                   repo,
 		userRepo:               userRepo,
 		topologyRepo:           topologyRepo,
-		schemaService:          schemaService,
 		topologyService:        topologyService,
 		storageManager:         storageManager,
 		labEventBus:            labEventBus,
 		runtimeService:         nil,
-		topologyPolicyEngine:   topologyPolicyEngine,
 		statusMessageNamespace: statusMessageNamespace,
 	}
 
@@ -159,8 +159,12 @@ func (s *Service) Create(ctx context.Context, req LabIn, authUser auth.Authentic
 		return "", err
 	}
 
+	if labTopology.Type == topology.Types.Netlab && !s.config.Deployment.Netlab.Enabled {
+		return "", fmt.Errorf("%w: netlab isn't enabled on this server", utils.ErrInvalidTopology)
+	}
+
 	topologyDefinitionString, topologyAnnotationsString, _, err := s.topologyService.LoadTopology(
-		labTopology.UUID,
+		labTopology,
 		[]topology.BindFile{},
 	)
 	if err != nil {
@@ -169,19 +173,6 @@ func (s *Service) Create(ctx context.Context, req LabIn, authUser auth.Authentic
 			"topology", labTopology.UUID,
 			"error", err.Error(),
 		)
-		return "", utils.ErrAntimony
-	}
-
-	var topologyDefinitionRaw any
-	var topologyDefinition clabtypes.TopologyDefinition
-
-	if err := s.schemaService.Parse(topologyDefinitionString, &topologyDefinition, &topologyDefinitionRaw); err != nil {
-		log.Error(
-			"Failed to parse topology definition at lab creation",
-			"topology", labTopology.UUID,
-			"error", err.Error(),
-		)
-
 		return "", utils.ErrAntimony
 	}
 
@@ -195,23 +186,24 @@ func (s *Service) Create(ctx context.Context, req LabIn, authUser auth.Authentic
 		return "", utils.ErrAntimony
 	}
 
-	// If the policy is enabled and the user is not an admin, the topology can't contain any unsafe features
-	if s.config.Security.TopologyPolicy && !authUser.IsAdmin {
-		bindFilePaths := lo.Map(bindFiles, func(bindFile topology.BindFile, index int) string {
-			return bindFile.FilePath
-		})
+	bindFilePaths := lo.Map(bindFiles, func(bindFile topology.BindFile, index int) string {
+		return bindFile.FilePath
+	})
 
-		findings := s.topologyPolicyEngine.Check(
-			labTopology.UUID,
-			topologyDefinitionRaw,
-			topologyDefinition.Topology,
-			topologyDefinitionString,
-			bindFilePaths,
+	findings, err := s.topologyService.Findings(labTopology, topologyDefinitionString, bindFilePaths)
+	if err != nil {
+		log.Error(
+			"Failed to parse topology definition at lab creation",
+			"topology", labTopology.UUID,
+			"error", err.Error(),
 		)
 
-		if len(findings) > 0 {
-			return "", utils.ErrUnsafeTopology
-		}
+		return "", utils.ErrAntimony
+	}
+
+	// If the policy is enabled and the user is not an admin, the topology can't contain any unsafe features
+	if s.config.Security.TopologyPolicy && !authUser.IsAdmin && len(findings) > 0 {
+		return "", utils.ErrUnsafeTopology
 	}
 
 	labUuid := utils.GenerateUuid()
@@ -223,6 +215,7 @@ func (s *Service) Create(ctx context.Context, req LabIn, authUser auth.Authentic
 		Creator:             *creator,
 		Topology:            *labTopology,
 		Collection:          labTopology.Collection,
+		TopologyType:        labTopology.Type,
 		TopologyDefinition:  &topologyDefinitionString,
 		TopologyAnnotations: &topologyAnnotationsString,
 		InstanceName:        generateInstanceName(),
@@ -237,7 +230,7 @@ func (s *Service) Create(ctx context.Context, req LabIn, authUser auth.Authentic
 		defer s.releaseMgmtSubnets(subnets)
 	}
 
-	if err := s.createLabEnvironment(lab, subnets); err != nil {
+	if err := s.createLabEnvironment(ctx, lab, subnets); err != nil {
 		s.removeLabEnvironment(lab)
 
 		if errors.Is(err, utils.ErrInvalidTopology) {
@@ -400,44 +393,63 @@ func (s *Service) deleteLab(ctx context.Context, lab *Lab) error {
 }
 
 // createLabEnvironment creates the lab's run directory with its copy of the topology, named after the lab's instance.
-// The containerlab topology the lab deploys gets the lab's management network. The lab keeps the subnets its
-// containerlab topology uses.
-func (s *Service) createLabEnvironment(lab *Lab, subnets mgmt.Subnets) error {
+// The containerlab topology the lab deploys gets the lab's management network: Antimony writes it into a containerlab
+// topology, and netlab create generates the one of a netlab topology with it. The lab keeps the subnets its containerlab
+// topology uses.
+func (s *Service) createLabEnvironment(ctx context.Context, lab *Lab, subnets mgmt.Subnets) error {
 	var err error
+	var labRunDirectory string
 	var definitionString string
 
 	hasMgmtSubnets := subnets.IPv4.IsValid()
 
-	if _, err = s.storageManager.CreateLabEnvironment(lab.Topology.UUID, lab.UUID); err != nil {
+	if labRunDirectory, err = s.storageManager.CreateLabEnvironment(lab.Topology.UUID, lab.UUID); err != nil {
 		return err
 	}
 
-	if err = s.storageManager.ReadTopology(
-		lab.Topology.UUID,
-		storage.ClabTopologyFile,
-		&definitionString,
-		new(string),
-	); err != nil {
-		return err
-	}
+	if lab.TopologyType == topology.Types.Netlab {
+		netlabTopologyFile := s.storageManager.GetLabTopologyDefinitionFile(
+			lab.UUID,
+			storage.NetlabTopologyFile,
+		)
 
-	// The containerlab backend requires renaming of the topology in the definition, since containerlab can't run
-	// multiple labs with the same name.
-	if definitionString, err = s.renameTopology(
-		definitionString,
-		lab.InstanceName,
-	); err != nil {
-		return err
-	}
-
-	if hasMgmtSubnets {
-		if definitionString, err = mgmt.Set(definitionString, lab.InstanceName, subnets); err != nil {
+		if definitionString, err = s.runtimeService.CreateNetlabTopology(
+			ctx,
+			lab,
+			netlabTopologyFile,
+			labRunDirectory,
+			subnets,
+		); err != nil {
 			return err
 		}
-	}
+	} else {
+		if err = s.storageManager.ReadTopology(
+			lab.Topology.UUID,
+			storage.ClabTopologyFile,
+			&definitionString,
+			new(string),
+		); err != nil {
+			return err
+		}
 
-	if err = s.storageManager.WriteLabTopology(lab.UUID, storage.ClabTopologyFile, definitionString); err != nil {
-		return err
+		// The containerlab backend requires renaming of the topology in the definition, since containerlab can't run
+		// multiple labs with the same name. Netlab doesn't require this, as we pass the name to netlab create instead.
+		if definitionString, err = s.renameTopology(
+			definitionString,
+			lab.InstanceName,
+		); err != nil {
+			return err
+		}
+
+		if hasMgmtSubnets {
+			if definitionString, err = mgmt.Set(definitionString, lab.InstanceName, subnets); err != nil {
+				return err
+			}
+		}
+
+		if err = s.storageManager.WriteLabTopology(lab.UUID, storage.ClabTopologyFile, definitionString); err != nil {
+			return err
+		}
 	}
 
 	if hasMgmtSubnets {

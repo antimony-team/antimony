@@ -5,6 +5,8 @@
 ### General Changes
 
 - New labs get an instance name of the form `sb-3f9c2a1b7d4e`, without the topology name, so their containers are now named like `clab-sb-3f9c2a1b7d4e-r1`. The lab's page shows its instance name. Labs created before keep theirs.
+- The server can now deploy [netlab](https://netlab.tools/) topologies. A topology is a containerlab or a netlab topology, which is set when it's created through the API and can't be changed. When a lab of a netlab topology is created, netlab generates the containerlab topology the lab deploys, and every deployment runs netlab's start and stop phases around it, so netlab configures the nodes. The editor doesn't support netlab topologies yet.
+- netlab runs code from the topologies on the server, so it's off by default and turned on with `deployment.netlab.enabled`. With the [topology policy](https://antimony.run/docs/deployment/topology-policy/) on, only admins can create labs of netlab topologies. It needs a netlab with `netlab up --phase` ([ipspace/netlab#4313](https://github.com/ipspace/netlab/pull/4313)) and doesn't work with clabernetes yet.
 - Labs on Docker now get their [management subnets](https://antimony.run/docs/deployment/configuration/#deploymentmgmt) when they're created and keep them until they're deleted, so their addresses no longer change between deployments. The ranges now limit how many labs there can be instead of how many run at the same time, and creating a lab fails once all subnets are taken. A topology that sets its own subnets has to keep them outside the ranges.
 
 ## Antimony v0.3.0 - Editor Tabs and the containerlab Library

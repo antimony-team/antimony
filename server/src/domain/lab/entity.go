@@ -38,6 +38,9 @@ type Lab struct {
 	MgmtIPv4 *string `gorm:"column:mgmt_ipv4;index:idx_labs_mgmt_ipv4,unique,where:deleted_at IS NULL"`
 	MgmtIPv6 *string `gorm:"column:mgmt_ipv6;index:idx_labs_mgmt_ipv6,unique,where:deleted_at IS NULL"`
 
+	// TopologyType is the type of the topology the lab was created from, which decides how the lab is deployed.
+	TopologyType topology.Type `gorm:"not null"`
+
 	// TopologyDefinition is the topology definition YAML of the lab. It is the topology's definition at the time the
 	// lab was created.
 	TopologyDefinition *string

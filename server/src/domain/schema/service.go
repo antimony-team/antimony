@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -54,8 +55,8 @@ func (u *Service) GetAnnotations() string {
 	return *u.annotationsSchemaString
 }
 
-// Parse unmarshals a topology definition and validates it against the containerlab schema.
-func (u *Service) Parse(data string, definition *clabtypes.TopologyDefinition, definitionRaw *any) error {
+// ParseClabTopology unmarshals a topology definition and validates it against the containerlab schema.
+func (u *Service) ParseClabTopology(data string, definition *clabtypes.TopologyDefinition, definitionRaw *any) error {
 	var node yaml.Node
 
 	if err := yaml.Unmarshal([]byte(data), &node); err != nil {
@@ -85,6 +86,38 @@ func (u *Service) Parse(data string, definition *clabtypes.TopologyDefinition, d
 	}
 
 	return nil
+}
+
+// netlabNamePattern is the rule of containerlab's schema for topology names, so the names of all topologies follow the
+// same rule. netlab's own rule doesn't apply, since the labs deploy the topology under their instance name.
+var netlabNamePattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9-._]*$`)
+
+// GetNetlabTopologyName returns the name of a netlab topology. Without running netlab, Antimony can only check that
+// it's a YAML mapping with a name. netlab would take a missing name from the directory, Antimony needs one.
+func (u *Service) GetNetlabTopologyName(definition string) (string, error) {
+	var document yaml.Node
+	if err := yaml.Unmarshal([]byte(definition), &document); err != nil {
+		return "", fmt.Errorf("%w: %s", utils.ErrInvalidTopology, err.Error())
+	}
+
+	if len(document.Content) == 0 || document.Content[0].Kind != yaml.MappingNode {
+		return "", fmt.Errorf("%w: a netlab topology must be a mapping", utils.ErrInvalidTopology)
+	}
+
+	nameNode := utils.MappingValue(document.Content[0], "name")
+	if nameNode != nil && nameNode.Kind == yaml.AliasNode {
+		nameNode = nameNode.Alias
+	}
+
+	if nameNode == nil || nameNode.Kind != yaml.ScalarNode || nameNode.ShortTag() != "!!str" {
+		return "", fmt.Errorf("%w: a netlab topology needs a name", utils.ErrInvalidTopologyName)
+	}
+
+	if !netlabNamePattern.MatchString(nameNode.Value) {
+		return "", fmt.Errorf("%w: the name must match %s", utils.ErrInvalidTopologyName, netlabNamePattern)
+	}
+
+	return nameNode.Value, nil
 }
 
 // ParseAnnotations unmarshals a topology annotations file and validates it against the annotations' schema.

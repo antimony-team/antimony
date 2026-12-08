@@ -211,7 +211,7 @@ func TestParse_DecodesAValidDefinition(t *testing.T) {
 
 	err := parseService(
 		t,
-	).Parse("name: lab\ntopology:\n  nodes:\n    a:\n      kind: linux\n", &definition, &definitionRaw)
+	).ParseClabTopology("name: lab\ntopology:\n  nodes:\n    a:\n      kind: linux\n", &definition, &definitionRaw)
 	require.NoError(t, err)
 
 	assert.Equal(t, "lab", definition.Name)
@@ -251,7 +251,7 @@ func TestParse_ErrorsNameFieldsInsteadOfTypes(t *testing.T) {
 			var definition clabtypes.TopologyDefinition
 			var definitionRaw any
 
-			err := parseService(t).Parse(testCase.definition, &definition, &definitionRaw)
+			err := parseService(t).ParseClabTopology(testCase.definition, &definition, &definitionRaw)
 			require.ErrorIs(t, err, testCase.expected)
 			assert.Contains(t, err.Error(), testCase.message)
 			assert.NotContains(t, err.Error(), "unmarshal", "the Go types of the definition must not reach the client")
@@ -270,7 +270,7 @@ func TestParse_DefinitionsTheTypesRejectAreInvalid(t *testing.T) {
 	var definition clabtypes.TopologyDefinition
 	var definitionRaw any
 
-	err := service.Parse("name: lab\ntopology:\n  nodes:\n    - not-a-map\n", &definition, &definitionRaw)
+	err := service.ParseClabTopology("name: lab\ntopology:\n  nodes:\n    - not-a-map\n", &definition, &definitionRaw)
 	require.Error(t, err)
 	assert.Equal(t, utils.ErrInvalidTopology.Error(), err.Error())
 }

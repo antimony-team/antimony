@@ -1,0 +1,27 @@
+#!/bin/sh
+# Stands in for netlab in the tests on the dummy provider, which deploys nothing: netlab up and netlab down would set up
+# this host and configure nodes that don't exist. They only append their arguments to netlab-calls.log in the working
+# directory, the run directory of the lab, and print them, and fail if their arguments are a line of netlab-fail there.
+# Everything else, like netlab create, runs the real netlab, the next one on PATH.
+
+case "$1" in
+up | down)
+	echo "$*" >>netlab-calls.log
+	echo "netlab stub: $*"
+	if grep -qxF "$*" netlab-fail 2>/dev/null; then
+		exit 1
+	fi
+	exit 0
+	;;
+esac
+
+stub_dir=$(dirname "$0")
+real_path=
+IFS=:
+for dir in $PATH; do
+	[ "$dir" = "$stub_dir" ] || real_path="${real_path:+$real_path:}$dir"
+done
+unset IFS
+
+PATH=$real_path
+exec netlab "$@"

@@ -108,12 +108,12 @@ The `dummy` provider deploys nothing. It simulates labs with fake nodes, logs an
 
 Every lab gets its own isolated management network, so the nodes of different labs can't get the same address or reach each other over the management network. A lab gets the first free subnets of these ranges when it's created and keeps them until it's deleted. The ranges must not overlap with any other network on the host, including other Docker networks. An invalid value stops the server.
 
-These settings are only used by the `containerlab` and `dummy` providers. Antimony writes the network into the topology the lab deploys, named after the lab, and containerlab creates it as a Docker network when the lab is deployed and removes it when the lab is destroyed. A topology can set its own subnets with `mgmt.ipv4-subnet` and `mgmt.ipv6-subnet`, which must be outside these ranges. With `clabernetes`, every lab runs in a namespace of its own and doesn't get subnets from these ranges.
+These settings are only used by the `containerlab` and `dummy` providers. Antimony writes the network into the topology the lab deploys, named after the lab, and containerlab creates it as a Docker network when the lab is deployed and removes it when the lab is destroyed. A topology can set its own subnets with `mgmt.ipv4-subnet` and `mgmt.ipv6-subnet`, or `addressing.mgmt` in a netlab topology, which must be outside these ranges. With `clabernetes`, every lab runs in a namespace of its own and doesn't get subnets from these ranges.
 
 | Key | Default | Description |
 | --- | --- | --- |
 | `ipv4` | `10.200.0.0/16` | IPv4 range the lab networks are taken from. |
-| `ipv4Prefix` | `24` | Prefix length of the IPv4 network every lab gets, between the size of `ipv4` and `/30`. It limits how many labs there can be and how many nodes each can have: a `/24` in a `/16` allows 256 labs with 253 nodes each. |
+| `ipv4Prefix` | `24` | Prefix length of the IPv4 network every lab gets, between the size of `ipv4` and `/30`. It limits how many labs there can be and how many nodes each can have: a `/24` in a `/16` allows 256 labs with 253 nodes each, or 154 in a netlab topology, whose nodes get the addresses from `.101`. |
 | `ipv6` | `fd00:200::/48` | IPv6 range the lab networks are taken from. It must hold at least as many lab networks as `ipv4`. |
 | `ipv6Prefix` | `64` | Prefix length of the IPv6 network every lab gets. |
 

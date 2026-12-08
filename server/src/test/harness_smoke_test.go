@@ -20,7 +20,7 @@ func TestFixtures_TopologyDefinitionsAreSchemaValid(t *testing.T) {
 		"hidden":  HiddenTopologyDefinition,
 	} {
 		var parsed clabtypes.TopologyDefinition
-		err := h.SchemaService.Parse(definition, &parsed, new(any))
+		err := h.SchemaService.ParseClabTopology(definition, &parsed, new(any))
 		assert.NoErrorf(t, err, "the %s topology fixture must be schema valid", name)
 	}
 }

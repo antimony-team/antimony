@@ -160,6 +160,18 @@ tasks:
         -test.run '^TestProviderE2E_' -test.v -test.timeout 30m
         -test.coverprofile=../coverage/e2e-containerlab-server.out
 
+  test-e2e-netlab:
+    desc: netlab e2e tests against containerlab on this Docker host, run as root. They need netlab with netlab up --phase
+    dir: './src'
+    env:
+      CGO_ENABLED: '1'
+    cmds:
+      - mkdir -p ../build/e2e
+      - go test -c -race -tags e2e -o ../build/e2e/ ./test
+      - >-
+        sudo -E env PATH="$PATH" ANTIMONY_E2E_PROVIDER=containerlab ../build/e2e/test.test
+        -test.run '^TestNetlabE2E_' -test.v -test.timeout 20m
+
   test-e2e-clabernetes:
     desc: Provider and server e2e tests against clabernetes in the cluster of the current kubeconfig (see setup-kind)
     dir: './src'

@@ -9,6 +9,7 @@ import (
 
 type TopologyOut struct {
 	ID               string           `json:"id"`
+	Type             topology.Type    `json:"type"`
 	Definition       string           `json:"definition"`
 	Annotations      string           `json:"annotations"`
 	SyncUrl          string           `json:"syncUrl"`
@@ -33,6 +34,7 @@ func TopologyToOut(topologyFull *topology.TopologyFull) *TopologyOut {
 
 	return &TopologyOut{
 		ID:               topologyFull.ID,
+		Type:             topologyFull.Type,
 		Definition:       topologyFull.Definition,
 		Annotations:      topologyFull.Annotations,
 		SyncUrl:          topologyFull.SyncUrl,

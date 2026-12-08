@@ -1,0 +1,177 @@
+// Package netlab deploys netlab topologies. It isn't a runtime of its own but wraps the server's deployment provider
+// (containerlab on Docker or clabernetes, or the dummy): netlab create turns a netlab topology into a containerlab
+// topology that the wrapped provider deploys, and netlab up and netlab down do what's needed before and after the
+// deploy and the destroy. Only the labs of netlab topologies use it.
+package netlab
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+
+	"github.com/antimony-team/antimony/server/src/deployment"
+	"github.com/antimony-team/antimony/server/src/storage"
+	"github.com/antimony-team/antimony/server/src/utils"
+	"github.com/antimony-team/antimony/server/src/utils/serverlog"
+)
+
+const (
+	// statusFileName is netlab's status file of a lab, in its run directory. netlab keeps the labs it starts in one status
+	// file per user by default, where every lab has the same instance id and the second lab would conflict with the first.
+	statusFileName = "netlab.status.yaml"
+)
+
+type (
+	// Provider deploys netlab topologies with the provider it wraps, which deploys the containerlab topology netlab
+	// generates. A deployed netlab lab is a containerlab lab, so everything but deploying and destroying it, such as
+	// inspecting, exec, shells, stats and captures, is the wrapped provider's.
+	Provider struct {
+		deployment.Provider
+
+		// netlabProvider is the name of netlab's provider that generates the containerlab topology for the runtime.
+		netlabProvider string
+	}
+)
+
+// Check reports an error if netlab doesn't run on the server.
+func (p *Provider) Check(ctx context.Context) error {
+	if output, err := exec.CommandContext(ctx, "netlab", "version").CombinedOutput(); err != nil {
+		return fmt.Errorf("netlab version: %w: %s", err, output)
+	}
+
+	output, err := exec.CommandContext(ctx, "netlab", "up", "--help").CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("netlab up --help: %w: %s", err, output)
+	}
+
+	return nil
+}
+
+// Create runs netlab create, which generates the containerlab topology of a lab from its netlab topology.
+// This runs once when the lab is created, and the lab's nodes are the nodes of the generated topology.
+// A lab with management subnets of its own gets a network named after it, and the subnets as netlab's defaults, which
+// the netlab topology can override. netlab assigns the addresses of the nodes from them. netlab's default network would
+// be the same for every lab.
+func (p *Provider) Create(
+	ctx context.Context,
+	netlabTopologyFile string,
+	instanceName string,
+	labRunDirectory string,
+	subnets deployment.MgmtSubnets,
+	onLog deployment.LogFunc,
+) error {
+	statusFile := filepath.Join(labRunDirectory, statusFileName)
+
+	args := []string{
+		"create", netlabTopologyFile,
+		"-p", p.netlabProvider,
+		"-s", "name=" + instanceName,
+		"-s", "defaults.lab_status_file=" + statusFile,
+		"-s", "defaults.providers." + p.netlabProvider + ".config=" + storage.ClabTopologyFile,
+	}
+
+	if subnets.IPv4.IsValid() {
+		args = append(args,
+			"-s", "addressing.mgmt._network="+instanceName,
+			"-s", "defaults.addressing.mgmt.ipv4="+subnets.IPv4.String(),
+		)
+	}
+
+	if subnets.IPv6.IsValid() {
+		args = append(args, "-s", "defaults.addressing.mgmt.ipv6="+subnets.IPv6.String())
+	}
+
+	return runNetlabCmd(ctx, labRunDirectory, onLog, args...)
+}
+
+// Deploy deploys the containerlab topology and calls the necessary netlab up phases.
+func (p *Provider) Deploy(
+	ctx context.Context,
+	topologyFile string,
+	instanceName string,
+	onLog deployment.LogFunc,
+) error {
+	runDir := filepath.Dir(topologyFile)
+	netlabPreStartArgs := []string{"up", "--snapshot", "--phase", "pre-start", "--no-tools"}
+	netlabPostStartArgs := []string{"up", "--snapshot", "--phase", "post-start", "--no-tools"}
+
+	// Netlab's pre-start call
+	if err := runNetlabCmd(ctx, runDir, onLog, netlabPreStartArgs...); err != nil {
+		return err
+	}
+
+	if err := p.Provider.Deploy(ctx, topologyFile, instanceName, onLog); err != nil {
+		return err
+	}
+
+	// Netlab's post-start call
+	if err := runNetlabCmd(ctx, runDir, onLog, netlabPostStartArgs...); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (p *Provider) Redeploy(
+	ctx context.Context,
+	topologyFile string,
+	instanceName string,
+	onLog deployment.LogFunc,
+) error {
+	if err := p.Destroy(ctx, topologyFile, instanceName, onLog); err != nil {
+		return err
+	}
+
+	return p.Deploy(ctx, topologyFile, instanceName, onLog)
+}
+
+// Destroy destroys the containerlab topology and calls the necessary netlab down phases.
+// Note: The lab is destroyed even if netlab fails, so that its nodes don't stay behind. netlab's errors are returned
+// afterwards.
+func (p *Provider) Destroy(
+	ctx context.Context,
+	topologyFile string,
+	instanceName string,
+	onLog deployment.LogFunc,
+) error {
+	runDir := filepath.Dir(topologyFile)
+
+	// Netlab's pre-stop call
+	preStopErr := runNetlabCmd(ctx, runDir, onLog, "down", "--phase", "pre-stop")
+
+	if err := p.Provider.Destroy(ctx, topologyFile, instanceName, onLog); err != nil {
+		return errors.Join(preStopErr, err)
+	}
+
+	// Netlab's post-stop call
+	postStopErr := runNetlabCmd(ctx, runDir, onLog, "down", "--phase", "post-stop")
+
+	return errors.Join(preStopErr, postStopErr)
+}
+
+func runNetlabCmd(ctx context.Context, dir string, onLog deployment.LogFunc, args ...string) error {
+	cmd := exec.CommandContext(ctx, "netlab", args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "NO_COLOR=1")
+
+	output := &utils.LineWriter{OnLine: onLog.Log}
+	cmd.Stdout = output
+	cmd.Stderr = output
+
+	if err := cmd.Run(); err != nil {
+		onLog.Log(serverlog.CreateAntimonyLog(
+			serverlog.ErrorLevel,
+			"netlab failed",
+			"command", strings.Join(args, " "),
+			"err", err.Error(),
+		))
+
+		return fmt.Errorf("netlab %s: %w", strings.Join(args, " "), err)
+	}
+
+	return nil
+}

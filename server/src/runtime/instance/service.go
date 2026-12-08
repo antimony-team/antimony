@@ -21,6 +21,7 @@ import (
 	"github.com/antimony-team/antimony/server/src/clabtypes"
 	"github.com/antimony-team/antimony/server/src/config"
 	"github.com/antimony-team/antimony/server/src/deployment"
+	"github.com/antimony-team/antimony/server/src/deployment/netlab"
 	"github.com/antimony-team/antimony/server/src/domain/lab"
 	"github.com/antimony-team/antimony/server/src/domain/schema"
 	"github.com/antimony-team/antimony/server/src/domain/statusmessage"
@@ -50,6 +51,8 @@ type Service struct {
 	socketManager  *socket.Manager
 
 	deploymentProvider deployment.Provider
+	// netlabProvider deploys and destroys the netlab labs with the deployment provider, nil if netlab isn't enabled
+	netlabProvider *netlab.Provider
 
 	labEventBus *utils.EventBus[*lab.Lab]
 
@@ -72,6 +75,7 @@ func CreateService(
 	labEventBus *utils.EventBus[*lab.Lab],
 	statusMessageNamespace *socket.OutputNamespace[statusmessage.Message],
 	deploymentProvider deployment.Provider,
+	netlabProvider *netlab.Provider,
 ) *Service {
 	monitor := CreateMonitor(socketManager, deploymentProvider)
 
@@ -89,6 +93,7 @@ func CreateService(
 		storageManager:         storageManager,
 		labEventBus:            labEventBus,
 		deploymentProvider:     deploymentProvider,
+		netlabProvider:         netlabProvider,
 		socketManager:          socketManager,
 		statusMessageNamespace: statusMessageNamespace,
 		ctx:                    ctx,
@@ -517,6 +522,12 @@ func (s *Service) DestroyLab(lab *lab.Lab) error {
 		return utils.ErrLabNotRunning
 	}
 
+	provider, err := s.getLabProvider(lab)
+	if err != nil {
+		log.Warn("[Runtime] Destruction of lab failed", "name", lab.Name, "id", lab.UUID, "err", err.Error())
+		return err
+	}
+
 	// We have to ensure that we cancel any pending deployment operations before destroying the instance
 	instance.DeploymentMutex.Lock()
 	if instance.DeploymentCancel != nil {
@@ -551,7 +562,7 @@ func (s *Service) DestroyLab(lab *lab.Lab) error {
 		instance.LogNamespace,
 	)
 
-	err := s.deploymentProvider.Destroy(s.ctx, instance.TopologyFile, lab.InstanceName, func(data string) {
+	err = provider.Destroy(s.ctx, instance.TopologyFile, lab.InstanceName, func(data string) {
 		instance.LogNamespace.Send(data)
 	})
 
@@ -608,6 +619,22 @@ func (s *Service) DestroyLab(lab *lab.Lab) error {
 }
 
 func (s *Service) DeployLab(lab *lab.Lab) error {
+	provider, err := s.getLabProvider(lab)
+
+	if err != nil {
+		log.Error("Failed to deploy lab", "name", lab.Name, "id", lab.UUID, "err", err.Error())
+
+		s.topologyService.SetLastDeployFailed(context.Background(), &lab.Topology, true)
+		s.sendLabUpdate(
+			lab, statusmessage.Error(
+				"Runtime", fmt.Sprintf("Failed to deploy lab '%s': %s", lab.Name, err.Error()),
+				"Deployment of lab failed", "name", lab.Name, "id", lab.UUID, "err", err.Error(),
+			),
+			nil,
+		)
+		return err
+	}
+
 	s.instancesMutex.Lock()
 	instance, instanceRunning := s.instances[lab.UUID]
 
@@ -703,7 +730,9 @@ func (s *Service) DeployLab(lab *lab.Lab) error {
 		"instance", lab.InstanceName,
 	)
 
-	var err error
+	onLog := func(data string) {
+		instance.LogNamespace.Send(data)
+	}
 
 	if instanceRunning {
 		instance.DataMutex.Lock()
@@ -721,10 +750,8 @@ func (s *Service) DeployLab(lab *lab.Lab) error {
 			instance.LogNamespace,
 		)
 
-		// Redeploy instead of deploy if instance already existed
-		err = s.deploymentProvider.Redeploy(ctx, instance.TopologyFile, lab.InstanceName, func(data string) {
-			instance.LogNamespace.Send(data)
-		})
+		// Redeploy instead of deploy if instance is already running
+		err = provider.Redeploy(ctx, instance.TopologyFile, lab.InstanceName, onLog)
 	} else {
 		s.updateLabAndSendUpdate(
 			lab, instance, InstanceStates.Deploying,
@@ -735,9 +762,7 @@ func (s *Service) DeployLab(lab *lab.Lab) error {
 			instance.LogNamespace,
 		)
 
-		err = s.deploymentProvider.Deploy(ctx, instance.TopologyFile, lab.InstanceName, func(data string) {
-			instance.LogNamespace.Send(data)
-		})
+		err = provider.Deploy(ctx, instance.TopologyFile, lab.InstanceName, onLog)
 	}
 
 	if err != nil {
@@ -756,7 +781,7 @@ func (s *Service) DeployLab(lab *lab.Lab) error {
 
 		// The providers might not clean up after a failed deployment, so we have to destroy the nodes that were
 		// already deployed and currently starting or running.
-		destroyErr := s.deploymentProvider.Destroy(s.ctx, instance.TopologyFile, lab.InstanceName, func(data string) {
+		destroyErr := provider.Destroy(s.ctx, instance.TopologyFile, lab.InstanceName, func(data string) {
 			instance.LogNamespace.Send(data)
 		})
 
@@ -1127,7 +1152,7 @@ func (s *Service) createInstance(
 ) (*Instance, error) {
 	var topologyDefinition clabtypes.TopologyDefinition
 
-	err := s.schemaService.Parse(topologyDefinitionString, &topologyDefinition, new(any))
+	err := s.schemaService.ParseClabTopology(topologyDefinitionString, &topologyDefinition, new(any))
 	if err != nil {
 		log.Error(
 			"Failed to parse topology definition for newly created instance",
@@ -1163,6 +1188,55 @@ func (s *Service) createInstance(
 		Nodes:             nodes,
 		IsDestroyed:       false,
 	}, nil
+}
+
+// getLabProvider returns the provider that deploys and destroys a lab, which depends on the type of its topology.
+// Everything else is the deployment provider, since a deployed netlab lab is a containerlab lab.
+func (s *Service) getLabProvider(lab *lab.Lab) (deployment.Provider, error) {
+	if lab.TopologyType == topology.Types.Netlab {
+		if s.netlabProvider == nil {
+			return nil, fmt.Errorf("%w: netlab isn't enabled on this server", utils.ErrProvider)
+		}
+
+		return s.netlabProvider, nil
+	}
+
+	return s.deploymentProvider, nil
+}
+
+// CreateNetlabTopology runs netlab create for a lab of a netlab topology when the lab is created, and returns the
+// containerlab topology netlab generated. netlab failing is the topology's fault, its output tells why.
+func (s *Service) CreateNetlabTopology(
+	ctx context.Context,
+	lab *lab.Lab,
+	netlabTopologyFile string,
+	labRunDirectory string,
+	subnets deployment.MgmtSubnets,
+) (string, error) {
+	if s.netlabProvider == nil {
+		return "", fmt.Errorf("%w: netlab isn't enabled on this server", utils.ErrProvider)
+	}
+
+	var output []string
+	if err := s.netlabProvider.Create(
+		ctx,
+		netlabTopologyFile,
+		lab.InstanceName,
+		labRunDirectory,
+		subnets,
+		func(line string) {
+			output = append(output, line)
+		},
+	); err != nil {
+		return "", fmt.Errorf("%w: netlab create failed:\n%s", utils.ErrInvalidTopology, strings.Join(output, "\n"))
+	}
+
+	_, definitionString, err := s.storageManager.GetLabEnvironment(lab.UUID, storage.ClabTopologyFile)
+	if err != nil {
+		return "", err
+	}
+
+	return definitionString, nil
 }
 
 func (s *Service) createNodesFromTopology(
@@ -1425,7 +1499,7 @@ func (s *Service) reviveInstances() {
 		}
 
 		var topologyDefinition clabtypes.TopologyDefinition
-		err = s.schemaService.Parse(definitionString, &topologyDefinition, new(any))
+		err = s.schemaService.ParseClabTopology(definitionString, &topologyDefinition, new(any))
 		if err != nil {
 			log.Error(
 				"[NECRO] Failed to parse topology definition for revived lab. Skipping",

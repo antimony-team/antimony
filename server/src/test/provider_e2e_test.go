@@ -41,8 +41,7 @@ import (
  */
 
 const (
-	e2eProviderEnv = "ANTIMONY_E2E_PROVIDER"
-	e2eLogMarker   = "antimony-e2e-started"
+	e2eLogMarker = "antimony-e2e-started"
 
 	e2eHost1Address = "10.99.0.1"
 	e2eHost2Address = "10.99.0.2"
@@ -73,7 +72,7 @@ type e2eEnv struct {
 	timeout time.Duration
 }
 
-func newE2EEnv(t *testing.T) *e2eEnv {
+func newE2EEnv(t *testing.T, opts ...HarnessOption) *e2eEnv {
 	t.Helper()
 
 	env := &e2eEnv{providerName: os.Getenv(e2eProviderEnv)}
@@ -105,7 +104,7 @@ func newE2EEnv(t *testing.T) *e2eEnv {
 		t.Skipf("%s is %q, set it to containerlab or clabernetes", e2eProviderEnv, env.providerName)
 	}
 
-	env.Harness = NewHarness(t, append(providerOptions, WithRuntimeProvider(provider))...)
+	env.Harness = NewHarness(t, append(append(providerOptions, WithRuntimeProvider(provider)), opts...)...)
 
 	return env
 }
@@ -238,7 +237,7 @@ func TestProviderE2E_RunningLabsAreRestoredOnStartup(t *testing.T) {
 		e.Config, e.SchemaService, e.LabRepo, e.TopologyService, e.Storage, sockets,
 		utils.CreateEventBus[*lab.Lab](),
 		socket.CreateOutputNamespace[statusmessage.Message](sockets, false, nil, false, nil, "status-messages"),
-		e.Runtime,
+		e.Runtime, nil,
 	)
 	t.Cleanup(restarted.Close)
 	t.Cleanup(func() { sockets.Server().Close(nil) })

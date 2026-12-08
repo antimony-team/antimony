@@ -26,6 +26,9 @@ func (s *Service) GetServerConfig() ServerConfig {
 		},
 		DeploymentConfig: DeploymentConfig{
 			Provider: string(s.config.Deployment.Provider),
+			Netlab: NetlabConfig{
+				Enabled: s.config.Deployment.Netlab.Enabled,
+			},
 		},
 	}
 }

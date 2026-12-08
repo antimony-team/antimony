@@ -2,6 +2,7 @@ package topology
 
 import (
 	"context"
+	"fmt"
 	"slices"
 
 	"github.com/charmbracelet/log"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/antimony-team/antimony/server/src/auth"
 	"github.com/antimony-team/antimony/server/src/clabtypes"
+	"github.com/antimony-team/antimony/server/src/config"
 	"github.com/antimony-team/antimony/server/src/domain/collection"
 	"github.com/antimony-team/antimony/server/src/domain/schema"
 	"github.com/antimony-team/antimony/server/src/domain/user"
@@ -26,6 +28,7 @@ type Service struct {
 	storageManager *storage.Manager
 
 	policyEngine *policy.Engine
+	config       *config.AntimonyConfig
 }
 
 func CreateService(
@@ -35,6 +38,7 @@ func CreateService(
 	schemaService *schema.Service,
 	storageManager *storage.Manager,
 	policyEngine *policy.Engine,
+	config *config.AntimonyConfig,
 ) *Service {
 	return &Service{
 		repo:           repo,
@@ -43,6 +47,7 @@ func CreateService(
 		schemaService:  schemaService,
 		storageManager: storageManager,
 		policyEngine:   policyEngine,
+		config:         config,
 	}
 }
 
@@ -106,8 +111,17 @@ func (s *Service) Create(ctx context.Context, req TopologyIn, authUser auth.Auth
 		return "", utils.ErrNoWriteAccessToCollection
 	}
 
-	var definition clabtypes.TopologyDefinition
-	if err = s.schemaService.Parse(*req.Definition, &definition, new(any)); err != nil {
+	topologyType := Types.Containerlab
+	if req.Type != nil {
+		topologyType = *req.Type
+	}
+
+	if topologyType == Types.Netlab && !s.config.Deployment.Netlab.Enabled {
+		return "", fmt.Errorf("%w: netlab isn't enabled on this server", utils.ErrInvalidTopology)
+	}
+
+	name, err := s.parseDefinition(topologyType, *req.Definition)
+	if err != nil {
 		return "", err
 	}
 
@@ -116,14 +130,14 @@ func (s *Service) Create(ctx context.Context, req TopologyIn, authUser auth.Auth
 	}
 
 	// Don't allow duplicate topology names within the same collection
-	if topologies, err := s.repo.GetByName(ctx, definition.Name, *req.CollectionId); err != nil {
+	if topologies, err := s.repo.GetByName(ctx, name, *req.CollectionId); err != nil {
 		return "", err
 	} else if len(topologies) > 0 {
 		return "", utils.ErrTopologyNameExists
 	}
 
 	newUuid := utils.GenerateUuid()
-	if err := s.saveTopology(newUuid, req.Definition, req.Annotations); err != nil {
+	if err := s.saveTopology(newUuid, topologyType, req.Definition, req.Annotations); err != nil {
 		return "", err
 	}
 
@@ -134,7 +148,8 @@ func (s *Service) Create(ctx context.Context, req TopologyIn, authUser auth.Auth
 
 	err = s.repo.Create(ctx, &Topology{
 		UUID:             newUuid,
-		Name:             definition.Name,
+		Name:             name,
+		Type:             topologyType,
 		SyncUrl:          *req.SyncUrl,
 		Collection:       *topologyCollection,
 		Creator:          *creatorUser,
@@ -185,11 +200,8 @@ func (s *Service) Update(
 	}
 
 	if req.Definition != nil {
-		var definition clabtypes.TopologyDefinition
-		if err := s.schemaService.Parse(*req.Definition, &definition, new(any)); err != nil {
+		if topologyName, err = s.parseDefinition(topology.Type, *req.Definition); err != nil {
 			return err
-		} else {
-			topologyName = definition.Name
 		}
 	}
 
@@ -209,7 +221,7 @@ func (s *Service) Update(
 	}
 
 	if req.Definition != nil || req.Annotations != nil {
-		if err := s.saveTopology(topology.UUID, req.Definition, req.Annotations); err != nil {
+		if err := s.saveTopology(topology.UUID, topology.Type, req.Definition, req.Annotations); err != nil {
 			return err
 		}
 	}
@@ -442,8 +454,8 @@ func (s *Service) DeleteBindFile(
 	return s.repo.DeleteBindFile(ctx, bindFile)
 }
 
-func (s *Service) saveTopology(topologyId string, definition *string, annotations *string) error {
-	definitionFile := storage.ClabTopologyFile
+func (s *Service) saveTopology(topologyId string, topologyType Type, definition *string, annotations *string) error {
+	definitionFile := topologyType.DefinitionFileName()
 	if err := s.storageManager.WriteTopology(topologyId, definitionFile, definition, annotations); err != nil {
 		log.Errorf("Failed to write topology definition for %s: %s", topologyId, err.Error())
 		return err
@@ -452,19 +464,19 @@ func (s *Service) saveTopology(topologyId string, definition *string, annotation
 	return nil
 }
 
-func (s *Service) LoadTopology(topologyId string, bindFiles []BindFile) (string, string, []BindFileFull, error) {
+func (s *Service) LoadTopology(topology *Topology, bindFiles []BindFile) (string, string, []BindFileFull, error) {
 	var definition string
 	var annotations string
 
-	err := s.storageManager.ReadTopology(topologyId, storage.ClabTopologyFile, &definition, &annotations)
+	err := s.storageManager.ReadTopology(topology.UUID, topology.Type.DefinitionFileName(), &definition, &annotations)
 	if err != nil {
-		log.Errorf("Failed to read topology for %s: %s", topologyId, err.Error())
+		log.Errorf("Failed to read topology for %s: %s", topology.UUID, err.Error())
 		return "", "", nil, err
 	}
 
 	bindFilesFull := make([]BindFileFull, 0)
 	for _, bindFile := range bindFiles {
-		bindFileOut, err := s.loadBindFile(topologyId, bindFile)
+		bindFileOut, err := s.loadBindFile(topology.UUID, bindFile)
 		if err != nil {
 			return "", "", nil, err
 		}
@@ -484,10 +496,44 @@ func (s *Service) SetLastDeployFailed(ctx context.Context, topology *Topology, h
 	}
 }
 
+// Findings returns the unsafe features of a topology's definition. netlab runs code from the topology on the server, so
+// a netlab topology is always unsafe.
+func (s *Service) Findings(topology *Topology, definition string, bindFilePaths []string) ([]policy.Finding, error) {
+	if topology.Type == Types.Netlab {
+		if _, err := s.schemaService.GetNetlabTopologyName(definition); err != nil {
+			return nil, err
+		}
+
+		return policy.NetlabFindings(), nil
+	}
+
+	var (
+		clabDefinition clabtypes.TopologyDefinition
+		definitionRaw  any
+	)
+	if err := s.schemaService.ParseClabTopology(definition, &clabDefinition, &definitionRaw); err != nil {
+		return nil, err
+	}
+
+	return s.policyEngine.Check(topology.UUID, definitionRaw, clabDefinition.Topology, definition, bindFilePaths), nil
+}
+
+// parseDefinition checks a topology definition of the type and returns the topology's name.
+func (s *Service) parseDefinition(topologyType Type, definition string) (string, error) {
+	if topologyType == Types.Netlab {
+		return s.schemaService.GetNetlabTopologyName(definition)
+	}
+
+	var clabDefinition clabtypes.TopologyDefinition
+	if err := s.schemaService.ParseClabTopology(definition, &clabDefinition, new(any)); err != nil {
+		return "", err
+	}
+
+	return clabDefinition.Name, nil
+}
+
 func (s *Service) createTopologyFull(ctx context.Context, topology *Topology) (*TopologyFull, error) {
 	var (
-		definition       clabtypes.TopologyDefinition
-		definitionRaw    any
 		definitionString string
 		annotations      string
 		bindFilesFull    []BindFileFull
@@ -499,7 +545,7 @@ func (s *Service) createTopologyFull(ctx context.Context, topology *Topology) (*
 		return nil, utils.ErrInvalidTopology
 	}
 
-	if definitionString, annotations, bindFilesFull, err = s.LoadTopology(topology.UUID, bindFiles); err != nil {
+	if definitionString, annotations, bindFilesFull, err = s.LoadTopology(topology, bindFiles); err != nil {
 		log.Errorf("Failed to read definition of topology '%s': %s", topology.UUID, err.Error())
 		return nil, utils.ErrInvalidTopology
 	}
@@ -508,14 +554,14 @@ func (s *Service) createTopologyFull(ctx context.Context, topology *Topology) (*
 		return bindFile.FilePath
 	})
 
-	if err = s.schemaService.Parse(definitionString, &definition, &definitionRaw); err != nil {
+	findings, err := s.Findings(topology, definitionString, bindFilePaths)
+	if err != nil {
 		return nil, err
 	}
 
-	findings := s.policyEngine.Check(topology.UUID, definitionRaw, definition.Topology, definitionString, bindFilePaths)
-
 	return &TopologyFull{
 		ID:               topology.UUID,
+		Type:             topology.Type,
 		Definition:       definitionString,
 		Annotations:      annotations,
 		SyncUrl:          topology.SyncUrl,

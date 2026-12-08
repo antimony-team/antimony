@@ -10,6 +10,12 @@ deployment:
   # Note: The dummy provider is only for testing purposes and doesn't deploy anything.
   # Default: containerlab
   provider: containerlab
+  # Enabling the netlab backend allows for the deployment netlab topologies, whose labs netlab generates and configures.
+  # Note: Netlab will also use the specified provider under the hood to deploy the labs. The clabernetes provider isn't
+  # supported yet.
+  netlab:
+    # Default: true
+    enabled: true
   # The management networks of the labs. Every lab runs isolated and gets its own network, so the nodes of different
   # labs can't get the same address or access each other via the mgmt network. A lab gets its subnets when it's created
   # and keeps them until it's deleted. A topology can set its own subnets, outside these ranges.
