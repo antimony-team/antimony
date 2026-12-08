@@ -86,6 +86,8 @@ const NodeConnectionTable = (props: NodeConnectionTableProps) => {
         suffix={suffix}
         onChange={e => onInterfaceChange(link, end, e)}
         showButtons
+        incrementButtonIcon="pi pi-chevron-up"
+        decrementButtonIcon="pi pi-chevron-down"
         aria-label={`Interface of ${end.endpoint.node}`}
       />
     );
@@ -97,9 +99,6 @@ const NodeConnectionTable = (props: NodeConnectionTableProps) => {
         <h2>Connections</h2>
         <span className="sb-node-edit-dialog-section-count">
           {links.length}
-        </span>
-        <span className="sb-node-edit-dialog-section-hint">
-          Links are drawn in the graph
         </span>
       </div>
       <Choose>

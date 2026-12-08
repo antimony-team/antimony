@@ -139,6 +139,35 @@ test.describe('nodes and links', () => {
       .toMatch(/startup-delay: 5/);
   });
 
+  test('a property is only written once it has a value', async ({
+    page,
+    api,
+    createTopology,
+  }) => {
+    const topology = await createTopology();
+    const {editor, graph} = await openGraph(page, topology);
+    await graph.clickNode('host1', {clickCount: 2});
+    const dialog = new Dialog(page, 'Edit node');
+    const addHostname = async () => {
+      await dialog.button('Add property').click();
+      await page.getByLabel('Search properties').fill('hostname');
+      await page.getByLabel('Search properties').press('Enter');
+    };
+
+    await addHostname();
+    await dialog.field('hostname').press('Escape');
+    await expect(dialog.field('hostname')).toBeHidden();
+
+    await addHostname();
+    await dialog.fill('hostname', 'core1');
+    await dialog.submit('Save');
+
+    await editor.editor.save.click();
+    await expect
+      .poll(async () => (await api.getTopology(topology.id)).definition)
+      .toMatch(/hostname: core1/);
+  });
+
   test('an environment variable is added and a name that is set is refused', async ({
     page,
     api,

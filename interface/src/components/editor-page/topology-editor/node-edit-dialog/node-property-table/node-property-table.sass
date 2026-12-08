@@ -10,17 +10,14 @@
 
   th
     padding: 6px 0
-    font-size: 12.5px
+    font-size: 15px
     font-weight: 500
     text-align: left
     color: var(--text-muted)
 
-  tbody tr
-    border-top: 1px solid var(--border)
-
   // An error under a field makes its row higher, the other fields stay at the top
   td
-    padding: 7px 0
+    padding: 4px 0
     vertical-align: top
 
   .sb-property-table-key
@@ -32,7 +29,7 @@
     text-align: right
 
   td.sb-property-table-actions
-    padding-top: 8px
+    padding-top: 5px
 
   .sb-property-table-value > .p-checkbox
     margin-top: 6px
@@ -44,18 +41,27 @@
     min-width: 0
     min-height: 32px
 
+    // An editable key gives way to its chips
+    > div
+      flex: 1
+      min-width: 0
+
   .sb-property-table-key-name
     overflow: hidden
     text-overflow: ellipsis
     white-space: nowrap
-    font: 13px Iosevka, monospace
+    font-family: Iosevka, monospace
+    font-size: 1rem
 
   .sb-input
+    width: 100%
+    min-width: 0
     height: 32px
     padding: 0 10px
     border-radius: 6px
     background-color: var(--surface-inset)
-    font: 13px Iosevka, monospace
+    font-family: Iosevka, monospace
+    font-size: 1rem
     text-overflow: ellipsis
 
     &:placeholder-shown
@@ -74,7 +80,8 @@
       display: flex
       align-items: center
       padding: 0 10px
-      font: 13px Iosevka, monospace
+      font-family: Iosevka, monospace
+      font-size: 1rem
 
   .sb-property-table-inherited
     opacity: 0.5
@@ -98,10 +105,10 @@
   flex: 0 0 auto
   display: inline-flex
   align-items: center
-  height: 20px
+  height: 22px
   padding: 0 7px
   border-radius: 5px
-  font-size: 12px
+  font-size: 13px
   font-weight: 500
 
   &.sb-property-chip-inherited
@@ -118,22 +125,23 @@
 
 .sb-property-table-empty
   margin: 0
-  padding: 12px 0
-  border-top: 1px solid var(--border)
-  font-size: 13.5px
+  padding: 6px 0
+  font-size: 1rem
   color: var(--text-muted)
 
-.sb-property-table-add-button.p-button
+// The icon lines up with the table, the padding only shows on hover
+.sb-property-table-add-button.p-button.p-button-text
   align-self: flex-start
-  height: 30px
+  margin-left: -10px
+  height: 34px
   padding: 0 10px
   border-radius: 6px
   color: var(--accent)
-  font-size: 13.5px
+  font-size: 1rem
   font-weight: 500
 
   .p-button-icon
-    font-size: 13px
+    font-size: 14px
 
 .sb-node-new-property-overlay
   width: 384px
@@ -165,7 +173,8 @@
       background-color: var(--hover)
 
   .sb-node-new-property-key
-    font: 13px Iosevka, monospace
+    font-family: Iosevka, monospace
+    font-size: 1rem
 
     mark
       background: none
@@ -176,11 +185,11 @@
     -webkit-line-clamp: 2
     -webkit-box-orient: vertical
     overflow: hidden
-    font-size: 12.5px
+    font-size: 14px
     line-height: 1.4
     color: var(--text-muted)
 
   .sb-node-new-property-empty
     margin: 8px 10px 4px
-    font-size: 13px
+    font-size: 1rem
     color: var(--text-muted)

@@ -5,15 +5,12 @@
 
   th
     padding: 6px 0
-    font-size: 12.5px
+    font-size: 15px
     font-weight: 500
     color: var(--text-muted)
 
-  tbody tr
-    border-top: 1px solid var(--border)
-
   td
-    padding: 7px 0
+    padding: 4px 0
     vertical-align: middle
 
   .node-connection-table-local
@@ -47,20 +44,46 @@
     text-overflow: ellipsis
     white-space: nowrap
 
+  // One field with the stepper inside it, behind a line
   .node-connection-table-interface
     flex: 0 0 auto
+    display: inline-flex
     height: 32px
+    overflow: hidden
+    border: 1px solid var(--border)
+    border-radius: 6px
+    background-color: var(--surface-inset)
+
+    &:focus-within
+      border-color: var(--border-strong)
 
     .p-inputtext
-      width: 104px
+      width: 96px
+      height: 100%
       padding: 0 8px
-      border-radius: 6px 0 0 6px
-      background-color: var(--surface-inset)
-      font: 13px Iosevka, monospace
+      border: none
+      border-radius: 0
+      background: transparent
+      font-family: Iosevka, monospace
+      font-size: 1rem
 
-    .p-inputnumber-button-group .p-button
-      width: 24px
+    .p-inputnumber-button-group
+      display: flex
+      flex-direction: column
+      border-left: 1px solid var(--border)
+
+    .p-inputnumber-button.p-button
+      flex: 1
+      width: 22px
       padding: 0
-      background-color: var(--surface-inset)
-      border-color: var(--border)
+      border: none
+      border-radius: 0
+      background: transparent
       color: var(--text-muted)
+
+      .p-button-icon
+        font-size: 9px
+
+      &:enabled:hover
+        background-color: var(--hover)
+        color: var(--text)

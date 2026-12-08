@@ -1,8 +1,13 @@
 import React, {FocusEvent, KeyboardEvent, useRef, useState} from 'react';
 
 import SBInput, {SBInputRef} from '@sb/components/common/sb-input/sb-input';
+import {Choose, Otherwise, When} from '@sb/types/control';
 
 interface NodePropertyTableNewRowProps {
+  // The key of a property the schema knows, the row then only asks for its value
+  propertyKey?: string;
+  isNumber?: boolean;
+
   // Adds the entry, returns the error if its value is rejected
   onAdd: (key: string, value: string) => string | null;
   onCancel: () => void;
@@ -11,11 +16,12 @@ interface NodePropertyTableNewRowProps {
 }
 
 /*
- * The row of an entry the user is adding to an object without fixed keys, like the environment
- * variables. The entry is only written once it has a name, an empty key isn't a valid entry.
+ * The row of an entry the user is adding, which is only written once it has what it needs. An entry
+ * of an object without fixed keys, like the environment variables, needs a name. A property the
+ * schema knows needs a value, the schema may not accept an empty one.
  */
 const NodePropertyTableNewRow = (props: NodePropertyTableNewRowProps) => {
-  const [key, setKey] = useState('');
+  const [key, setKey] = useState(props.propertyKey ?? '');
   const [value, setValue] = useState('');
   const keyRef = useRef<SBInputRef>(null);
   const valueRef = useRef<SBInputRef>(null);
@@ -33,6 +39,7 @@ const NodePropertyTableNewRow = (props: NodePropertyTableNewRowProps) => {
       keyRef.current?.input.current?.focus();
       return 'The entry needs a name';
     }
+    if (props.propertyKey && !entryValue) return null;
 
     return props.onAdd(key, entryValue);
   }
@@ -41,7 +48,8 @@ const NodePropertyTableNewRow = (props: NodePropertyTableNewRowProps) => {
   function onBlur(event: FocusEvent<HTMLTableRowElement>) {
     if (event.currentTarget.contains(event.relatedTarget)) return;
 
-    if (!key && !value) {
+    const isEmpty = props.propertyKey ? !value : !key && !value;
+    if (isEmpty) {
       props.onCancel();
     } else if (key && !props.isTaken(key)) {
       const error = props.onAdd(key, value);
@@ -59,21 +67,34 @@ const NodePropertyTableNewRow = (props: NodePropertyTableNewRowProps) => {
   return (
     <tr onBlur={onBlur} onKeyDown={onKeyDown}>
       <td className="sb-property-table-key">
-        <SBInput
-          ref={keyRef}
-          placeholder="Name"
-          ariaLabel="Name of the new entry"
-          autoFocus={true}
-          inlineError={true}
-          onValueChange={value => setKey(value)}
-          onValueSubmit={onKeySubmit}
-        />
+        <Choose>
+          <When condition={props.propertyKey}>
+            <div className="sb-property-table-key-content">
+              <span className="sb-property-table-key-name">
+                {props.propertyKey}
+              </span>
+            </div>
+          </When>
+          <Otherwise>
+            <SBInput
+              ref={keyRef}
+              placeholder="Name"
+              ariaLabel="Name of the new entry"
+              autoFocus={true}
+              inlineError={true}
+              onValueChange={value => setKey(value)}
+              onValueSubmit={onKeySubmit}
+            />
+          </Otherwise>
+        </Choose>
       </td>
       <td className="sb-property-table-value">
         <SBInput
           ref={valueRef}
           placeholder="Value"
-          ariaLabel="Value of the new entry"
+          ariaLabel={props.propertyKey ?? 'Value of the new entry'}
+          autoFocus={props.propertyKey !== undefined}
+          keyfilter={props.isNumber ? 'int' : undefined}
           inlineError={true}
           onValueChange={setValue}
           onValueSubmit={(entryValue, isImplicit) =>

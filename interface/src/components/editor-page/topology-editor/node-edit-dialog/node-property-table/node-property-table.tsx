@@ -30,6 +30,12 @@ interface AvailableProperty {
   description?: string;
 }
 
+// The row being added, with the key of a property the schema knows or none for a new entry of an object without fixed keys
+interface NewEntry {
+  propertyKey?: string;
+  isNumber?: boolean;
+}
+
 interface NodePropertyTableProps {
   nodeEditor: NodeEditor;
 
@@ -53,7 +59,7 @@ const NodePropertyTable = (props: NodePropertyTableProps) => {
   >([]);
   const [propertyQuery, setPropertyQuery] = useState('');
   const [propertyTable, setPropertyTable] = useState<ReactElement[]>([]);
-  const [isAddingEntry, setAddingEntry] = useState(false);
+  const [newEntry, setNewEntry] = useState<NewEntry | null>(null);
 
   const newPropertyOverlayRef = useRef<OverlayPanel>(null);
   const newPropertyInputRef = useRef<HTMLInputElement>(null);
@@ -116,7 +122,7 @@ const NodePropertyTable = (props: NodePropertyTableProps) => {
 
     // An object without a property list gets a row for the new entry
     if (availableProperties === null) {
-      setAddingEntry(true);
+      setNewEntry({});
       return;
     }
 
@@ -130,8 +136,20 @@ const NodePropertyTable = (props: NodePropertyTableProps) => {
   }
 
   function onAddProperty(key: string) {
-    props.nodeEditor.addProperty(key, props.objectKey, props.schemaKey);
     newPropertyOverlayRef.current?.hide();
+
+    // A text property is only written once it has a value, the schema may not accept an empty one
+    const type = props.nodeEditor.getPropertyType(key, props.schemaKey);
+    if (
+      !type.isArray &&
+      !type.availableValues &&
+      (type.type === 'string' || type.type === 'number')
+    ) {
+      setNewEntry({propertyKey: key, isNumber: type.type === 'number'});
+      return;
+    }
+
+    props.nodeEditor.addProperty(key, props.objectKey, props.schemaKey);
   }
 
   function onAddEntry(key: string, value: string): string | null {
@@ -139,9 +157,9 @@ const NodePropertyTable = (props: NodePropertyTableProps) => {
       key,
       props.objectKey,
       props.schemaKey,
-      value,
+      newEntry?.isNumber ? Number(value) : value,
     );
-    if (!error) setAddingEntry(false);
+    if (!error) setNewEntry(null);
 
     return error;
   }
@@ -203,7 +221,7 @@ const NodePropertyTable = (props: NodePropertyTableProps) => {
         </div>
       </If>
       <Choose>
-        <When condition={propertyTable.length > 0 || isAddingEntry}>
+        <When condition={propertyTable.length > 0 || newEntry}>
           <table className="sb-property-table">
             <thead>
               <tr>
@@ -218,10 +236,13 @@ const NodePropertyTable = (props: NodePropertyTableProps) => {
             </thead>
             <tbody>
               {propertyTable}
-              <If condition={isAddingEntry}>
+              <If condition={newEntry}>
                 <NodePropertyTableNewRow
+                  key={newEntry!.propertyKey}
+                  propertyKey={newEntry!.propertyKey}
+                  isNumber={newEntry!.isNumber}
                   onAdd={onAddEntry}
-                  onCancel={() => setAddingEntry(false)}
+                  onCancel={() => setNewEntry(null)}
                   isTaken={isTaken}
                 />
               </If>

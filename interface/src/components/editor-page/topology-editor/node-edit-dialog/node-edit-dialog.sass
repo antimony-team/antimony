@@ -77,27 +77,28 @@
 
     h2
       margin: 0
-      font-size: 15px
+      font-size: 18px
       font-weight: 600
       color: var(--text)
 
+    .sb-node-edit-dialog-section-count
+      font-size: 18px
+
     .sb-property-table-add-button
-      margin-left: auto
+      margin: 0 -10px 0 auto
 
   .sb-node-edit-dialog-section-count
-    font-size: 13px
     font-weight: 400
-    color: var(--text-muted)
-
-  .sb-node-edit-dialog-section-hint
-    margin-left: auto
-    font-size: 12.5px
     color: var(--text-muted)
 
   .sb-node-edit-dialog-settings
     border: 1px solid var(--border)
     border-radius: 10px
     overflow: hidden
+
+    // The theme spaces the tabs, which leaves a gap under the hover
+    .p-accordion-tab
+      margin: 0
 
     .p-accordion-tab + .p-accordion-tab
       border-top: 1px solid var(--border)
@@ -118,7 +119,7 @@
       flex: 1
       display: flex
       align-items: center
-      font-size: 14px
+      font-size: 1rem
       font-weight: 500
 
       .sb-node-edit-dialog-section-count
@@ -154,7 +155,7 @@
     border-radius: 8px
     background: none
     color: var(--text)
-    font-size: 12.5px
+    font-size: 14px
     cursor: pointer
 
     img

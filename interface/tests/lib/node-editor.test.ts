@@ -53,7 +53,21 @@ const NODE_CONFIG = {
     },
     labels: {type: 'object', description: 'Labels'},
     healthcheck: {type: 'object', description: 'Health check'},
+    'bootstrap-config': {type: 'string', description: 'Bootstrap config'},
   },
+  allOf: [
+    {
+      if: {properties: {kind: {pattern: '^cisco_iol$'}}, required: ['kind']},
+      then: {$ref: '#/definitions/kind-specific-config-cisco_iol'},
+    },
+    {
+      if: {
+        properties: {kind: {not: {pattern: '^cisco_iol$'}}},
+        required: ['kind'],
+      },
+      then: {$ref: '#/definitions/kind-specific-config-other'},
+    },
+  ],
 };
 
 const SCHEMA = {
@@ -70,7 +84,13 @@ const SCHEMA = {
       },
     },
   },
-  definitions: {'node-config': NODE_CONFIG},
+  definitions: {
+    'node-config': NODE_CONFIG,
+    'kind-specific-config-cisco_iol': {properties: {}},
+    'kind-specific-config-other': {
+      not: {anyOf: [{required: ['bootstrap-config']}]},
+    },
+  },
 };
 
 const validator = new Ajv({strict: false}).compile(SCHEMA);
@@ -175,6 +195,14 @@ describe('NodeEditor', () => {
         'image-pull-policy',
         'ports',
       ]);
+    });
+
+    it('lists the properties of other kinds only for their kind', () => {
+      expect(editor.getAvailableProperties()).not.toContain('bootstrap-config');
+
+      editor.updatePropertyValue('kind', '', 'cisco_iol');
+
+      expect(editor.getAvailableProperties()).toContain('bootstrap-config');
     });
 
     it('describes a property that is not set by its schema', () => {

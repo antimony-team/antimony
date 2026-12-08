@@ -13,6 +13,7 @@ import {Binding} from '@sb/lib/utils/binding';
 import {arrayOf, filterSchemaEnum} from '@sb/lib/utils/utils';
 import {
   ClabSchema,
+  KindCondition,
   PatternPropertyDefinition,
   PropertySchema,
   PropertyType,
@@ -197,9 +198,35 @@ export class NodeEditor {
     const schemaPropertyKeys = new Set(Object.keys(schemaProperties));
 
     const setPropertyKeys = new Set(this.propertyKeys(objectKey));
+    const forbiddenKeys =
+      schemaKey === 'node-config' ? this.forbiddenProperties() : new Set();
 
     return [...schemaPropertyKeys.difference(setPropertyKeys)].filter(
-      property => !IgnoredGenericProperties.has(property),
+      property =>
+        !IgnoredGenericProperties.has(property) && !forbiddenKeys.has(property),
+    );
+  }
+
+  /**
+   * Returns the properties the kind of the current node doesn't allow. The schema has rules that
+   * match kinds by a pattern, each refers to a definition that forbids the properties of other kinds.
+   */
+  private forbiddenProperties(): Set<string> {
+    const node = this.getNode();
+    const kind = (node?.own(['kind']) ?? node?.inherited(['kind'])) as
+      | string
+      | undefined;
+    if (!kind) return new Set();
+
+    const definitions = this.clabSchema.definitions;
+    return new Set(
+      (definitions['node-config'].allOf ?? [])
+        .filter(rule => kindMatches(kind, rule.if?.properties?.kind))
+        .flatMap(rule => {
+          const name = rule.then?.$ref?.match(/^#\/definitions\/(.+)$/)?.[1];
+          return (name && definitions[name]?.not?.anyOf) || [];
+        })
+        .flatMap(entry => entry.required ?? []),
     );
   }
 
@@ -558,7 +585,7 @@ export class NodeEditor {
    * @param propertyKey The key of the property.
    * @param schemaRootPath The key path of the property's parent in the schema.
    */
-  private getPropertyType(
+  public getPropertyType(
     propertyKey: string,
     schemaRootPath: string,
   ): PropertyDefinition {
@@ -740,6 +767,16 @@ export class NodeEditor {
   private propertyPath(root?: string, ...key: string[]): string[] {
     return [...objectPathOf(root), ...key.flatMap(objectPathOf)];
   }
+}
+
+function kindMatches(kind: string, condition?: KindCondition): boolean {
+  if (condition?.pattern !== undefined) {
+    return new RegExp(condition.pattern, 'u').test(kind);
+  }
+  if (condition?.not?.pattern !== undefined) {
+    return !new RegExp(condition.not.pattern, 'u').test(kind);
+  }
+  return false;
 }
 
 function asObject(value: unknown): object {
