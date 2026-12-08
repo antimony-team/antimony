@@ -1,44 +1,97 @@
-.sb-node-property-array
-  background-color: transparent
-  border: none
+.sb-property-array
   display: flex
   flex-direction: column
+  gap: 4px
 
-  & > div
-    height: 50px
+  .sb-property-array-entries
+    display: flex
+    flex-wrap: wrap
+    align-items: center
+    gap: 6px
+    min-height: 32px
+
+  .sb-property-array-chip
+    display: inline-flex
+    align-items: center
+    max-width: 100%
+    height: 26px
+    border: 1px solid var(--border)
+    border-radius: 6px
+    background-color: var(--surface-inset)
+    color: var(--text)
+    font: 13px Iosevka, monospace
+
+  .sb-property-array-chip-value
+    overflow: hidden
+    padding: 0 8px
+    border: none
+    background: none
+    color: inherit
+    font: inherit
+    text-overflow: ellipsis
+    white-space: nowrap
+
+  button.sb-property-array-chip-value
+    height: 100%
+    border-radius: 5px
+    cursor: text
+
+    &:hover
+      background-color: var(--hover)
+
+  .sb-property-array-chip-remove
     display: flex
     align-items: center
-    justify-content: space-between
-    flex-grow: 1
-    width: 100%
-    padding: 4px
-    gap: 4px
+    justify-content: center
+    flex: 0 0 22px
+    height: 100%
+    margin-left: -4px
+    padding: 0
+    border: none
+    border-radius: 0 5px 5px 0
+    background: none
+    color: var(--text-muted)
+    cursor: pointer
 
-    &:last-child
-      margin-bottom: 8px
+    .pi
+      font-size: 10px
 
-    & > div
-      width: 100%
+    &:hover
+      background-color: var(--hover)
+      color: var(--danger-color-text)
 
-    &:nth-child(odd)
-      backdrop-filter: brightness(calc(1 - 0.15 * var(--lighten)))
-
-  .p-listbox-list-wrapper
+  .sb-property-array-chip-inherited
     background-color: transparent
+    color: var(--text-muted)
 
-  .p-listbox
-    background-color: transparent
+  .sb-property-array-chip-duplicate
+    border-color: var(--danger-color-text)
+    box-shadow: 0 0 0 1px var(--danger-color-text)
 
-.sb-property-array-add-button
-  vertical-align: baseline
-  padding: 4px 12px !important
-  color: var(--text)
-  background: transparent
-  border: 1px dashed var(--border)
-  border-radius: 4px
+  .sb-property-array-input.p-inputtext
+    width: auto
+    max-width: 100%
+    height: 26px
+    padding: 0 8px
+    border-radius: 6px
+    background-color: var(--surface-inset)
+    font: 13px Iosevka, monospace
 
-  .p-button-label
-    flex: revert
+  .sb-property-array-add.p-button
+    width: 26px
+    height: 26px
+    padding: 0
+    border: 1px dashed var(--border-strong)
+    border-radius: 6px
+    background: transparent
+    color: var(--text-muted)
 
-  &:hover
-    filter: brightness(1)
+    .p-button-icon
+      font-size: 11px
+
+    &:hover
+      border-color: var(--accent)
+      color: var(--accent)
+
+.sb-property-array-menu
+  width: 260px

@@ -654,7 +654,7 @@ export class NodeEditor {
       return {
         type: 'string',
         isArray: true,
-        availableValues: filterSchemaEnum(type.enum),
+        availableValues: filterSchemaEnum(type.enum ?? type.items?.enum),
         description: type.description,
         minItems: type.minItems,
         uniqueItems: type.uniqueItems,

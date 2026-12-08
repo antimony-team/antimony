@@ -96,6 +96,19 @@ const NodePropertyTableRow = (props: NodePropertyTableRowProps) => {
       </td>
       <td className="sb-property-table-value">
         <Choose>
+          <When condition={props.property.isArray}>
+            <NodePropertyArray
+              label={props.propertyKey}
+              entries={(props.property.value as string[] | undefined) ?? []}
+              inheritedEntries={
+                (props.property.inheritedValue as string[] | undefined) ?? []
+              }
+              availableValues={props.property.availableValues}
+              onUpdateValue={props.property.onUpdateValue}
+              minItems={props.property.minItems ?? 0}
+              uniqueItems={props.property.uniqueItems}
+            />
+          </When>
           <When condition={dropdownOptions}>
             <SBDropdown
               value={(props.property.value as string | undefined) ?? null}
@@ -118,17 +131,6 @@ const NodePropertyTableRow = (props: NodePropertyTableRowProps) => {
                 ((props.property.value ??
                   props.property.inheritedValue) as boolean) ?? false
               }
-            />
-          </When>
-          <When condition={props.property.isArray}>
-            <NodePropertyArray
-              entries={(props.property.value as string[] | undefined) ?? []}
-              inheritedEntries={
-                (props.property.inheritedValue as string[] | undefined) ?? []
-              }
-              onUpdateValue={props.property.onUpdateValue}
-              minItems={props.property.minItems ?? 0}
-              uniqueItems={props.property.uniqueItems}
             />
           </When>
           <Otherwise>

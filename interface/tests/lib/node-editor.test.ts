@@ -33,6 +33,12 @@ const NODE_CONFIG = {
       ],
     },
     binds: {type: 'array', items: {type: 'string'}, description: 'Binds'},
+    daemons: {
+      type: 'array',
+      items: {type: 'string', enum: ['bgpd', 'ospfd']},
+      minItems: 1,
+      description: 'Daemons',
+    },
     env: {
       type: 'object',
       description: 'Environment',
@@ -165,6 +171,7 @@ describe('NodeEditor', () => {
       expect(editor.getAvailableProperties()!.sort()).toEqual([
         'auto-remove',
         'cpu-set',
+        'daemons',
         'image-pull-policy',
         'ports',
       ]);
@@ -278,6 +285,13 @@ describe('NodeEditor', () => {
         uniqueItems: true,
         description: 'Ports',
       });
+    });
+
+    it('takes the values of a list from the enum of its entries', () => {
+      editor.addProperty('daemons', '', 'node-config');
+
+      expect(property('daemons').availableValues).toEqual(['bgpd', 'ospfd']);
+      expect(editor.getNode()!.own(['daemons'])).toEqual(['bgpd']);
     });
 
     it('treats properties without a schema as text', () => {
