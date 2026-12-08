@@ -29,6 +29,6 @@ func createDeploymentProvider(antimonyConfig *config.AntimonyConfig) deployment.
 		return provider
 	default:
 		log.Info("Using the Containerlab deployment provider.")
-		return clab.CreateDockerProvider(antimonyConfig.Deployment.Mgmt)
+		return clab.CreateDockerProvider()
 	}
 }

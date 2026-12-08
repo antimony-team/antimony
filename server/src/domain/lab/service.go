@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/charmbracelet/log"
 	"github.com/samber/lo"
@@ -14,6 +16,7 @@ import (
 	"github.com/antimony-team/antimony/server/src/auth"
 	"github.com/antimony-team/antimony/server/src/clabtypes"
 	"github.com/antimony-team/antimony/server/src/config"
+	"github.com/antimony-team/antimony/server/src/deployment/clab/mgmt"
 	"github.com/antimony-team/antimony/server/src/domain/schema"
 	"github.com/antimony-team/antimony/server/src/domain/statusmessage"
 	"github.com/antimony-team/antimony/server/src/domain/topology"
@@ -31,7 +34,6 @@ type (
 		IsRunning(labId string) bool
 		CanDelete(labId string) bool
 		DestroyLab(lab *Lab) error
-		ReleaseLab(lab *Lab) error
 	}
 
 	Service struct {
@@ -51,6 +53,11 @@ type (
 		topologyPolicyEngine *policy.Engine
 
 		statusMessageNamespace *socket.OutputNamespace[statusmessage.Message]
+
+		// reservedMgmtSubnets are the management subnets of the labs that are being created, which aren't in the
+		// database yet
+		reservedMgmtSubnets []netip.Prefix
+		mgmtMutex           sync.Mutex
 	}
 )
 
@@ -221,8 +228,21 @@ func (s *Service) Create(ctx context.Context, req LabIn, authUser auth.Authentic
 		InstanceName:        generateInstanceName(),
 	}
 
-	if err := s.createLabEnvironment(lab); err != nil {
+	// The labs on Docker get management subnets of their own, clabernetes runs every lab in a namespace of its own
+	var subnets mgmt.Subnets
+	if s.config.Deployment.Provider != config.DeploymentProviders.Clabernetes {
+		if subnets, err = s.reserveMgmtSubnets(ctx); err != nil {
+			return "", err
+		}
+		defer s.releaseMgmtSubnets(subnets)
+	}
+
+	if err := s.createLabEnvironment(lab, subnets); err != nil {
 		s.removeLabEnvironment(lab)
+
+		if errors.Is(err, utils.ErrInvalidTopology) {
+			return "", err
+		}
 
 		log.Error(
 			"Failed to create lab environment",
@@ -364,16 +384,6 @@ func (s *Service) deleteLab(ctx context.Context, lab *Lab) error {
 		}
 	}
 
-	// Destroying the lab can leave its management network on Docker behind
-	if err := s.runtimeService.ReleaseLab(lab); err != nil {
-		s.statusMessageNamespace.SendToAdmins(*statusmessage.Warning(
-			"Lab Manager", fmt.Sprintf("Failed to release %s on the provider: %s", lab.Name, err.Error()),
-			"Failed to release lab on the provider", "lab", lab.UUID, "instance", lab.InstanceName, "topo", lab.Topology.Name,
-		))
-
-		return err
-	}
-
 	if err := s.storageManager.DeleteRunEnvironment(lab.UUID); err != nil {
 		s.statusMessageNamespace.SendToAdmins(*statusmessage.Warning(
 			"Lab Manager", fmt.Sprintf("Failed to remove run environment for %s: %s", lab.Name, err.Error()),
@@ -390,9 +400,13 @@ func (s *Service) deleteLab(ctx context.Context, lab *Lab) error {
 }
 
 // createLabEnvironment creates the lab's run directory with its copy of the topology, named after the lab's instance.
-func (s *Service) createLabEnvironment(lab *Lab) error {
+// The containerlab topology the lab deploys gets the lab's management network. The lab keeps the subnets its
+// containerlab topology uses.
+func (s *Service) createLabEnvironment(lab *Lab, subnets mgmt.Subnets) error {
 	var err error
 	var definitionString string
+
+	hasMgmtSubnets := subnets.IPv4.IsValid()
 
 	if _, err = s.storageManager.CreateLabEnvironment(lab.Topology.UUID, lab.UUID); err != nil {
 		return err
@@ -416,7 +430,27 @@ func (s *Service) createLabEnvironment(lab *Lab) error {
 		return err
 	}
 
-	return s.storageManager.WriteLabTopology(lab.UUID, storage.ClabTopologyFile, definitionString)
+	if hasMgmtSubnets {
+		if definitionString, err = mgmt.Set(definitionString, lab.InstanceName, subnets); err != nil {
+			return err
+		}
+	}
+
+	if err = s.storageManager.WriteLabTopology(lab.UUID, storage.ClabTopologyFile, definitionString); err != nil {
+		return err
+	}
+
+	if hasMgmtSubnets {
+		reserved, err := mgmt.Reserved(s.config.Deployment.Mgmt, subnets, definitionString)
+		if err != nil {
+			return err
+		}
+
+		lab.MgmtIPv4 = prefixString(reserved.IPv4)
+		lab.MgmtIPv6 = prefixString(reserved.IPv6)
+	}
+
+	return nil
 }
 
 // removeLabEnvironment removes the run directory of a lab that couldn't be created.
@@ -428,6 +462,44 @@ func (s *Service) removeLabEnvironment(lab *Lab) {
 			"error", err.Error(),
 		)
 	}
+}
+
+// reserveMgmtSubnets reserves the first free subnets of the pool of the labs' management networks for a lab that is
+// being created, until releaseMgmtSubnets. Once the lab is in the database, its subnets are taken there.
+func (s *Service) reserveMgmtSubnets(ctx context.Context) (mgmt.Subnets, error) {
+	s.mgmtMutex.Lock()
+	defer s.mgmtMutex.Unlock()
+
+	taken, err := s.repo.GetMgmtSubnets(ctx)
+	if err != nil {
+		return mgmt.Subnets{}, err
+	}
+
+	subnets, err := mgmt.Free(s.config.Deployment.Mgmt, append(taken, s.reservedMgmtSubnets...))
+	if err != nil {
+		return mgmt.Subnets{}, err
+	}
+
+	s.reservedMgmtSubnets = append(s.reservedMgmtSubnets, subnets.IPv4, subnets.IPv6)
+	return subnets, nil
+}
+
+func (s *Service) releaseMgmtSubnets(subnets mgmt.Subnets) {
+	s.mgmtMutex.Lock()
+	defer s.mgmtMutex.Unlock()
+
+	s.reservedMgmtSubnets = slices.DeleteFunc(s.reservedMgmtSubnets, func(subnet netip.Prefix) bool {
+		return subnet == subnets.IPv4 || subnet == subnets.IPv6
+	})
+}
+
+// prefixString returns the subnet as the database keeps it, nil if there is none.
+func prefixString(subnet netip.Prefix) *string {
+	if !subnet.IsValid() {
+		return nil
+	}
+
+	return new(subnet.String())
 }
 
 // renameTopology reads a topology and returns its new definition with the updated name.

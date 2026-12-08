@@ -2,6 +2,7 @@ package test
 
 import (
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -50,6 +51,14 @@ import (
 
 // testDesktopToken is the SB_DESKTOP_TOKEN the harness exports unless WithDesktopToken overrides it.
 const testDesktopToken = "antimony-test-desktop-token"
+
+// defaultMgmtPool is the pool of the labs' management subnets of the default config.
+var defaultMgmtPool = config.MgmtConfig{
+	IPv4:       netip.MustParsePrefix("10.200.0.0/16"),
+	IPv4Prefix: 24,
+	IPv6:       netip.MustParsePrefix("fd00:200::/48"),
+	IPv6Prefix: 64,
+}
 
 // defaultKindsConfig gives the tests the terminal credentials of nokia_srlinux.
 const defaultKindsConfig = `nokia_srlinux:
@@ -130,6 +139,7 @@ type harnessOptions struct {
 	allowedImagePrefixes []string
 	kindsConfig          string
 	deploymentProvider   config.DeploymentProvider
+	mgmt                 config.MgmtConfig
 	captureEnabled       bool
 	sshEnabled           bool
 
@@ -217,9 +227,15 @@ func WithKindsConfig(contents string) HarnessOption {
 	return func(o *harnessOptions) { o.kindsConfig = contents }
 }
 
-// WithDeploymentProvider sets the provider name reported by /server-config.
+// WithDeploymentProvider sets the provider name reported by /server-config. The labs on clabernetes get no management
+// subnets of their own.
 func WithDeploymentProvider(provider config.DeploymentProvider) HarnessOption {
 	return func(o *harnessOptions) { o.deploymentProvider = provider }
+}
+
+// WithMgmtPool sets the pool the management subnets of the labs are taken from.
+func WithMgmtPool(mgmt config.MgmtConfig) HarnessOption {
+	return func(o *harnessOptions) { o.mgmt = mgmt }
 }
 
 // WithDevMode registers the development-only endpoints, as main.go does when started with -dev.
@@ -271,6 +287,7 @@ func NewHarness(t *testing.T, options ...HarnessOption) *Harness {
 		topologyPolicy:      true,
 		kindsConfig:         defaultKindsConfig,
 		deploymentProvider:  config.DeploymentProviders.Containerlab,
+		mgmt:                defaultMgmtPool,
 		captureEnabled:      true,
 		sshEnabled:          true,
 		seed:                true,
@@ -300,6 +317,7 @@ func NewHarness(t *testing.T, options ...HarnessOption) *Harness {
 		Server: config.ServerConfig{Host: "127.0.0.1", Port: 0},
 		Deployment: config.DeploymentConfig{
 			Provider: opts.deploymentProvider,
+			Mgmt:     opts.mgmt,
 		},
 		Auth: config.AuthConfig{
 			Methods:            opts.authMethods,

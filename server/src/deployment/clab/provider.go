@@ -19,7 +19,6 @@ import (
 
 	"github.com/antimony-team/antimony/server/src/deployment"
 	"github.com/antimony-team/antimony/server/src/deployment/clab/capture"
-	"github.com/antimony-team/antimony/server/src/deployment/clab/mgmt"
 	"github.com/antimony-team/antimony/server/src/deployment/clab/session"
 	"github.com/antimony-team/antimony/server/src/utils"
 )
@@ -143,17 +142,6 @@ func (p *Provider) Destroy(
 	onLog deployment.LogFunc,
 ) error {
 	return p.runtime.destroy(ctx, topologyFile, instanceName, onLog)
-}
-
-// Release removes the management network that destroying the lab left, which only the labs on Docker have. That's a
-// network still in use when the lab was destroyed, or one that an earlier version of Antimony didn't remove.
-func (p *Provider) Release(ctx context.Context, instanceName string) error {
-	allocator, ok := p.runtime.(mgmtAllocator)
-	if !ok {
-		return nil
-	}
-
-	return allocator.removeMgmtNetwork(ctx, instanceName)
 }
 
 func (p *Provider) InspectLabs(
@@ -379,25 +367,6 @@ func (p *Provider) GetNetworkInterfaces(
 	}
 
 	return p.runtime.getInterfaces(ctx, container, instanceName, nodeName)
-}
-
-// mgmtAllocator is a clabRuntime that gives every lab a management network of its own.
-type mgmtAllocator interface {
-	mgmtNetwork(ctx context.Context, instanceName string) (mgmt.Subnets, error)
-	removeMgmtNetwork(ctx context.Context, instanceName string) error
-}
-
-// MgmtNetwork returns the subnets of a lab's management network, which it creates if the lab doesn't have one yet.
-// Programs that write the lab's topology themselves, like netlab, need them before the topology exists. Only the labs on
-// Docker have a management network of their own, ok is false for the labs in the cluster.
-func (p *Provider) MgmtNetwork(ctx context.Context, instanceName string) (mgmt.Subnets, bool, error) {
-	allocator, ok := p.runtime.(mgmtAllocator)
-	if !ok {
-		return mgmt.Subnets{}, false, nil
-	}
-
-	subnets, err := allocator.mgmtNetwork(ctx, instanceName)
-	return subnets, true, err
 }
 
 // RuntimeName is the name of containerlab's runtime the provider deploys the labs with.

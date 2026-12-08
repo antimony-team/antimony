@@ -32,6 +32,12 @@ type Lab struct {
 	CreatorID    uint   `gorm:"not null"`
 	InstanceName string `gorm:"uniqueIndex"`
 
+	// MgmtIPv4 and MgmtIPv6 are the subnets of the lab's management network it got from the pool of the labs on
+	// Docker. A family whose subnet the lab's topology sets itself, and every family of a lab on clabernetes, has none.
+	// Deleting the lab frees them.
+	MgmtIPv4 *string `gorm:"column:mgmt_ipv4;index:idx_labs_mgmt_ipv4,unique,where:deleted_at IS NULL"`
+	MgmtIPv6 *string `gorm:"column:mgmt_ipv6;index:idx_labs_mgmt_ipv6,unique,where:deleted_at IS NULL"`
+
 	// TopologyDefinition is the topology definition YAML of the lab. It is the topology's definition at the time the
 	// lab was created.
 	TopologyDefinition *string

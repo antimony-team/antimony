@@ -30,7 +30,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/antimony-team/antimony/server/src/config"
 	"github.com/antimony-team/antimony/server/src/deployment"
 	"github.com/antimony-team/antimony/server/src/utils"
 )
@@ -64,7 +63,7 @@ const (
 )
 
 const e2eTopologyTemplate = `name: %[1]s
-topology:
+%[5]stopology:
   nodes:
     host1:
       kind: linux
@@ -80,13 +79,9 @@ topology:
     - endpoints: ["host1:eth1", "host2:eth1"]
 `
 
-// e2eMgmt holds the ranges of the default config.
-var e2eMgmt = config.MgmtConfig{
-	IPv4:       netip.MustParsePrefix("10.200.0.0/16"),
-	IPv4Prefix: 24,
-	IPv6:       netip.MustParsePrefix("fd00:200::/48"),
-	IPv6Prefix: 64,
-}
+// e2eDockerMgmt gives a lab on Docker a management network of its own, like Antimony does when it creates a lab.
+// Docker picks the subnets.
+const e2eDockerMgmt = "mgmt:\n  network: %s\n  ipv4-subnet: auto\n  ipv6-subnet: auto\n"
 
 type e2eLab struct {
 	provider     deployment.Provider
@@ -131,7 +126,6 @@ func TestProviderE2E(t *testing.T) {
 	}
 
 	t.Run("Destroy", lab.testDestroy)
-	t.Run("Release", lab.testRelease)
 }
 
 func createE2ELab(t *testing.T) *e2eLab {
@@ -139,13 +133,15 @@ func createE2ELab(t *testing.T) *e2eLab {
 
 	lab := &e2eLab{name: "e2e-" + randomSuffix(t), providerName: os.Getenv(e2eProviderEnv)}
 
+	var mgmt string
 	switch lab.providerName {
 	case "containerlab":
 		if os.Geteuid() != 0 {
 			t.Fatal("the containerlab e2e tests need root, run them with task test-e2e-containerlab")
 		}
-		lab.provider = CreateDockerProvider(e2eMgmt)
+		lab.provider = CreateDockerProvider()
 		lab.deployTimeout = 3 * time.Minute
+		mgmt = fmt.Sprintf(e2eDockerMgmt, lab.name)
 	case "clabernetes":
 		lab.provider = CreateC9sProvider()
 		lab.deployTimeout = 10 * time.Minute
@@ -160,7 +156,7 @@ func createE2ELab(t *testing.T) *e2eLab {
 
 	// Containerlab puts the lab directory next to the topology file
 	lab.topologyFile = filepath.Join(t.TempDir(), "topology.clab.yaml")
-	topology := fmt.Sprintf(e2eTopologyTemplate, lab.name, image, e2eLogMarker, e2eSecretEnv)
+	topology := fmt.Sprintf(e2eTopologyTemplate, lab.name, image, e2eLogMarker, e2eSecretEnv, mgmt)
 	t.Setenv(e2eSecretEnv, "leaked")
 	require.NoError(t, os.WriteFile(lab.topologyFile, []byte(topology), 0o600))
 
@@ -174,9 +170,6 @@ func createE2ELab(t *testing.T) *e2eLab {
 
 		if err := lab.provider.Destroy(ctx, lab.topologyFile, lab.name, nil); err != nil {
 			t.Logf("cleaning up lab %s failed: %v", lab.name, err)
-		}
-		if err := lab.provider.Release(ctx, lab.name); err != nil {
-			t.Logf("releasing lab %s failed: %v", lab.name, err)
 		}
 	})
 
@@ -241,7 +234,7 @@ func (l *e2eLab) testInspect(t *testing.T) {
 	t.Run("a lab that isn't deployed is not running", func(t *testing.T) {
 		missing := "e2e-missing-" + randomSuffix(t)
 		file := filepath.Join(t.TempDir(), "topology.clab.yaml")
-		topology := fmt.Sprintf(e2eTopologyTemplate, missing, "alpine:latest", e2eLogMarker, e2eSecretEnv)
+		topology := fmt.Sprintf(e2eTopologyTemplate, missing, "alpine:latest", e2eLogMarker, e2eSecretEnv, "")
 		require.NoError(t, os.WriteFile(file, []byte(topology), 0o600))
 
 		_, err := l.provider.InspectLab(ctx, file, missing, nil)
@@ -658,7 +651,6 @@ func (l *e2eLab) testTopologyEnv(t *testing.T) {
 func (l *e2eLab) testRedeploy(t *testing.T) {
 	// Redeploying starts over, a file left in a node is gone afterward
 	l.mustExec(t, "host1", "touch", "/tmp/before-redeploy")
-	subnet := l.mgmtSubnet(t, "host1")
 
 	ctx, cancel := context.WithTimeout(t.Context(), l.deployTimeout)
 	defer cancel()
@@ -673,11 +665,6 @@ func (l *e2eLab) testRedeploy(t *testing.T) {
 	_, code, err := l.provider.Exec(t.Context(), l.name, "host1", []string{"test", "-e", "/tmp/before-redeploy"})
 	require.NoError(t, err)
 	assert.Equal(t, 1, code, "the node wasn't recreated")
-
-	// The lab gets its management network back, clabernetes gives the pods new addresses anywhere
-	if l.dockerClient() != nil {
-		assert.Equal(t, subnet, l.mgmtSubnet(t, "host1"), "the lab must get its management subnet back")
-	}
 }
 
 // testMissingNodeContainer removes a node's container behind the provider's back, the rest of the lab stays usable.
@@ -736,24 +723,6 @@ func (l *e2eLab) testDestroy(t *testing.T) {
 	})
 }
 
-func (l *e2eLab) testRelease(t *testing.T) {
-	ctx := t.Context()
-
-	// A network that destroying the lab couldn't remove, because another lab still used it, or that an earlier version
-	// left behind
-	if client := l.dockerClient(); client != nil {
-		_, err := client.NetworkCreate(ctx, l.name, network.CreateOptions{})
-		require.NoError(t, err)
-	}
-
-	require.NoError(t, l.provider.Release(ctx, l.name))
-	assert.False(t, l.mgmtNetworkExists(t), "releasing the lab must remove its management network")
-
-	t.Run("releasing it again succeeds", func(t *testing.T) {
-		assert.NoError(t, l.provider.Release(ctx, l.name))
-	})
-}
-
 /*
  * Helpers
  */
@@ -787,18 +756,6 @@ func (l *e2eLab) mgmtNetworkExists(t *testing.T) bool {
 	require.NoError(t, err)
 
 	return true
-}
-
-// mgmtSubnet returns the IPv4 subnet of the management network the node is in.
-func (l *e2eLab) mgmtSubnet(t *testing.T, node string) netip.Prefix {
-	t.Helper()
-
-	container, err := l.provider.InspectNode(t.Context(), l.topologyFile, l.name, node, nil)
-	require.NoError(t, err)
-	addr, err := netip.ParseAddr(container.IPv4Address)
-	require.NoError(t, err)
-
-	return netip.PrefixFrom(addr, e2eMgmt.IPv4Prefix).Masked()
 }
 
 func (l *e2eLab) mustExec(t *testing.T, node string, cmd ...string) string {

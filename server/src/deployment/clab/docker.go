@@ -7,18 +7,14 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/charmbracelet/log"
 	clabcore "github.com/srl-labs/containerlab/core"
 	clabexec "github.com/srl-labs/containerlab/exec"
 	clabruntime "github.com/srl-labs/containerlab/runtime"
 	clabdocker "github.com/srl-labs/containerlab/runtime/docker"
 
-	"github.com/antimony-team/antimony/server/src/config"
 	"github.com/antimony-team/antimony/server/src/deployment"
-	"github.com/antimony-team/antimony/server/src/deployment/clab/mgmt"
 	"github.com/antimony-team/antimony/server/src/deployment/clab/stats"
 	"github.com/antimony-team/antimony/server/src/utils"
-	"github.com/antimony-team/antimony/server/src/utils/serverlog"
 )
 
 // dockerRuntime deploys the labs to this host's Docker. The nodes are containers on this host, Antimony reaches them on
@@ -28,25 +24,16 @@ type dockerRuntime struct {
 	// createClab creates a containerlab instance with the provider's runtime
 	createClab func(options ...clabcore.ClabOption) (*clabcore.CLab, error)
 
-	// mgmt gives the labs management networks of their own
-	mgmt *mgmt.Allocator
-
 	stats *stats.Reader[stats.NodeRef]
 }
 
 // CreateDockerProvider creates a provider that deploys the labs on this host's Docker.
-func CreateDockerProvider(mgmtConfig config.MgmtConfig) *Provider {
+func CreateDockerProvider() *Provider {
 	provider := createProvider(clabdocker.RuntimeName, 2*time.Minute)
-
-	docker, ok := provider.shared.Runtimes[clabdocker.RuntimeName].(*clabdocker.DockerRuntime)
-	if !ok || docker.Client == nil {
-		log.Fatalf("Failed to get the Docker client of containerlab")
-	}
 
 	runtime := &dockerRuntime{
 		clab:       provider.shared,
 		createClab: provider.createClab,
-		mgmt:       mgmt.CreateAllocator(docker.Client, mgmtConfig),
 	}
 	runtime.stats = stats.CreateReader(stats.CreateDockerSampler(runtime.targetResolver))
 	provider.runtime = runtime
@@ -54,18 +41,14 @@ func CreateDockerProvider(mgmtConfig config.MgmtConfig) *Provider {
 	return provider
 }
 
-// deploy for docker gives the lab a management network of its own before containerlab deploys it.
+// deploy for docker deploys the lab with containerlab, which creates the lab's management network the topology sets.
 // Containerlab expands the environment variables of the topology, only with the ones of topologyEnvironment.
 func (r *dockerRuntime) deploy(
 	ctx context.Context,
 	topologyFile string,
-	instanceName string,
+	_ string,
 	onLog deployment.LogFunc,
 ) error {
-	if err := r.mgmt.Ensure(ctx, topologyFile, instanceName, onLog); err != nil {
-		return err
-	}
-
 	clab, err := r.createClab(
 		clabcore.WithTopologyEnv(topologyEnv()),
 		clabcore.WithTopoPath(topologyFile, nil),
@@ -85,12 +68,11 @@ func (r *dockerRuntime) deploy(
 }
 
 // destroy loads the lab from its topology. The bind mounts of a lab that is destroyed don't have to exist anymore.
-// Containerlab leaves the lab's management network, which is removed afterward. If another lab still uses it as its
-// management network, it stays until the lab is deleted.
+// Containerlab removes the lab's management network with it.
 func (r *dockerRuntime) destroy(
 	ctx context.Context,
 	topologyFile string,
-	instanceName string,
+	_ string,
 	onLog deployment.LogFunc,
 ) error {
 	clab, err := r.createClab(
@@ -102,20 +84,7 @@ func (r *dockerRuntime) destroy(
 		return err
 	}
 
-	if err := clab.Destroy(withClabLog(ctx, onLog)); err != nil {
-		return err
-	}
-
-	if err := r.mgmt.Remove(ctx, instanceName); err != nil {
-		onLog.Log(serverlog.CreateAntimonyLog(
-			serverlog.WarningLevel,
-			"Failed to remove management network",
-			"network", instanceName,
-			"err", err.Error(),
-		))
-	}
-
-	return nil
+	return clab.Destroy(withClabLog(ctx, onLog))
 }
 
 // getLabOptions load the topology file the lab's containers were deployed from, their label holds its path. The file's
@@ -216,14 +185,4 @@ func (r *dockerRuntime) targetResolver(
 	}
 
 	return stats.DockerTarget{ContainerID: container.ID, PID: container.Pid}, nil
-}
-
-// mgmtNetwork returns the subnets of a lab's management network, which it creates if the lab doesn't have one yet.
-func (r *dockerRuntime) mgmtNetwork(ctx context.Context, instanceName string) (mgmt.Subnets, error) {
-	return r.mgmt.Network(ctx, instanceName)
-}
-
-// removeMgmtNetwork removes the lab's management network, if destroying the lab left it.
-func (r *dockerRuntime) removeMgmtNetwork(ctx context.Context, instanceName string) error {
-	return r.mgmt.Remove(ctx, instanceName)
 }

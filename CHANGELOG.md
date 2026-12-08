@@ -5,6 +5,7 @@
 ### General Changes
 
 - New labs get an instance name of the form `sb-3f9c2a1b7d4e`, without the topology name, so their containers are now named like `clab-sb-3f9c2a1b7d4e-r1`. The lab's page shows its instance name. Labs created before keep theirs.
+- Labs on Docker now get their [management subnets](https://antimony.run/docs/deployment/configuration/#deploymentmgmt) when they're created and keep them until they're deleted, so their addresses no longer change between deployments. The ranges now limit how many labs there can be instead of how many run at the same time, and creating a lab fails once all subnets are taken. A topology that sets its own subnets has to keep them outside the ranges.
 
 ## Antimony v0.3.0 - Editor Tabs and the containerlab Library
 

@@ -286,11 +286,12 @@ func TestCreateLab_RunEnvironmentContainsTheAnnotations(t *testing.T) {
 	assert.JSONEq(t, AdminTopologyAnnotations, string(runAnnotations))
 }
 
-// TestCreateLab_RunDefinitionOnlyChangesTheName checks that renaming the run definition to the
-// instance name leaves the rest of the topology as it was written. Decoding it into containerlab's
-// types and encoding it again dropped the fields Antimony doesn't model, like mgmt, and rewrote the
-// endpoints of links as maps, which the schema check before the deployment then rejected.
-func TestCreateLab_RunDefinitionOnlyChangesTheName(t *testing.T) {
+// TestCreateLab_RunDefinitionOnlyChangesTheNameAndTheMgmtNetwork checks that renaming the run
+// definition to the instance name and giving it the lab's management network leaves the rest of the
+// topology as it was written. Decoding it into containerlab's types and encoding it again dropped the
+// fields Antimony doesn't model, like prefix, and rewrote the endpoints of links as maps, which the
+// schema check before the deployment then rejected.
+func TestCreateLab_RunDefinitionOnlyChangesTheNameAndTheMgmtNetwork(t *testing.T) {
 	h := NewHarness(t)
 
 	const definition = `# A comment that must survive the rename
@@ -298,6 +299,7 @@ name: kept-topo
 prefix: ""
 mgmt:
   network: custom-mgmt
+  mtu: 9000
 topology:
   kinds:
     linux: &linux
@@ -348,7 +350,8 @@ topology:
 	assert.Equal(t, stored.InstanceName, parsed.Name, "the name is replaced by the instance name")
 	require.NotNil(t, parsed.Prefix, "fields Antimony doesn't model must be kept")
 	assert.Empty(t, *parsed.Prefix)
-	assert.Equal(t, "custom-mgmt", parsed.Mgmt["network"])
+	assert.Equal(t, stored.InstanceName, parsed.Mgmt["network"], "the lab gets a management network of its own")
+	assert.Equal(t, "9000", parsed.Mgmt["mtu"])
 
 	require.Len(t, parsed.Topology.Links, 2)
 	assert.Equal(t, []any{"a:eth1", "b:eth1"}, parsed.Topology.Links[0]["endpoints"],
@@ -1000,35 +1003,6 @@ func TestDeleteLab_FailedLabIsKeptWhenItCannotBeDestroyed(t *testing.T) {
 	_, err = h.LabRepo.GetByUuid(t.Context(), LabAdminID)
 	require.NoError(t, err)
 	assert.True(t, h.InstanceService.IsRunning(LabAdminID))
-}
-
-func TestDeleteLab_ReleasesTheLabOnTheProvider(t *testing.T) {
-	h := NewHarness(t)
-
-	labRow, err := h.LabRepo.GetByUuid(t.Context(), LabAdminID)
-	require.NoError(t, err)
-
-	h.DELETE("/labs/"+LabAdminID, h.Seed.Admin.Token).RequireOk(nil)
-
-	// What destroying the lab left on the provider, like a management network on Docker, goes with it
-	release := h.Provider.LastCall("Release")
-	require.NotNil(t, release, "the provider must release the deleted lab")
-	assert.Equal(t, labRow.InstanceName, release.Args["instanceName"])
-}
-
-func TestDeleteLab_IsKeptWhenTheProviderCannotReleaseIt(t *testing.T) {
-	h := NewHarness(t)
-
-	h.Provider.ReleaseFn = func(string) error { return dummy.ErrProvider }
-
-	h.DELETE("/labs/"+LabAdminID, h.Seed.Admin.Token).RequireError(http.StatusInternalServerError, -1)
-
-	// Deleting it can be tried again, with the run environment still there
-	_, err := h.LabRepo.GetByUuid(t.Context(), LabAdminID)
-	require.NoError(t, err)
-
-	_, _, err = h.Storage.GetLabEnvironment(LabAdminID, clabDefinitionFile)
-	assert.NoError(t, err)
 }
 
 func TestDeleteLab_UnknownIdIsNotFound(t *testing.T) {

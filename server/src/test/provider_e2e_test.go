@@ -78,27 +78,34 @@ func newE2EEnv(t *testing.T) *e2eEnv {
 
 	env := &e2eEnv{providerName: os.Getenv(e2eProviderEnv)}
 
-	var provider deployment.Provider
+	var (
+		provider        deployment.Provider
+		providerOptions []HarnessOption
+	)
 	switch env.providerName {
 	case "containerlab":
 		if os.Geteuid() != 0 {
 			t.Fatal("the containerlab e2e tests need root, run them with task test-e2e-containerlab")
 		}
-		provider = clab.CreateDockerProvider(config.MgmtConfig{
-			IPv4:       netip.MustParsePrefix("10.200.0.0/16"),
-			IPv4Prefix: 24,
-			IPv6:       netip.MustParsePrefix("fd00:200::/48"),
-			IPv6Prefix: 64,
-		})
+		provider = clab.CreateDockerProvider()
 		env.timeout = 2 * time.Minute
+
+		// Apart from the pools of the Antimony backends on this host, which may have labs deployed
+		providerOptions = append(providerOptions, WithMgmtPool(config.MgmtConfig{
+			IPv4:       netip.MustParsePrefix("10.202.0.0/16"),
+			IPv4Prefix: 24,
+			IPv6:       netip.MustParsePrefix("fd00:202::/48"),
+			IPv6Prefix: 64,
+		}))
 	case "clabernetes":
 		provider = clab.CreateC9sProvider()
 		env.timeout = 5 * time.Minute
+		providerOptions = append(providerOptions, WithDeploymentProvider(config.DeploymentProviders.Clabernetes))
 	default:
 		t.Skipf("%s is %q, set it to containerlab or clabernetes", e2eProviderEnv, env.providerName)
 	}
 
-	env.Harness = NewHarness(t, WithRuntimeProvider(provider))
+	env.Harness = NewHarness(t, append(providerOptions, WithRuntimeProvider(provider))...)
 
 	return env
 }
@@ -141,9 +148,6 @@ func (e *e2eEnv) createLab(t *testing.T, name string) string {
 
 		if err := e.Runtime.Destroy(ctx, topologyFile, instanceName, nil); err != nil {
 			t.Logf("cleaning up lab %s failed: %v", instanceName, err)
-		}
-		if err := e.Runtime.Release(ctx, instanceName); err != nil {
-			t.Logf("releasing lab %s failed: %v", instanceName, err)
 		}
 	})
 

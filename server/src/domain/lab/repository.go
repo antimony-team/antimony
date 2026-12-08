@@ -2,6 +2,7 @@ package lab
 
 import (
 	"context"
+	"net/netip"
 
 	"github.com/charmbracelet/log"
 	"gorm.io/gorm"
@@ -148,6 +149,30 @@ func (r *Repository) GetByCollectionAndName(ctx context.Context, collectionName 
 	}
 
 	return &lab, nil
+}
+
+// GetMgmtSubnets returns the subnets of the labs' management networks they got from the pool.
+func (r *Repository) GetMgmtSubnets(ctx context.Context) ([]netip.Prefix, error) {
+	var labs []Lab
+	if err := r.db.WithContext(ctx).Select("mgmt_ipv4", "mgmt_ipv6").Find(&labs).Error; err != nil {
+		log.Errorf("[DB] Failed to fetch management subnets of labs. Error: %s", err.Error())
+		return nil, utils.ErrDatabaseError
+	}
+
+	subnets := make([]netip.Prefix, 0, 2*len(labs))
+	for _, lab := range labs {
+		for _, subnet := range []*string{lab.MgmtIPv4, lab.MgmtIPv6} {
+			if subnet == nil {
+				continue
+			}
+
+			if prefix, err := netip.ParsePrefix(*subnet); err == nil {
+				subnets = append(subnets, prefix)
+			}
+		}
+	}
+
+	return subnets, nil
 }
 
 func (r *Repository) Create(ctx context.Context, lab *Lab) error {
