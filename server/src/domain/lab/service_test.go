@@ -10,7 +10,7 @@ import (
 	"github.com/antimony-team/antimony/server/src/utils"
 )
 
-func TestRenameDefinition_OnlyChangesTheName(t *testing.T) {
+func TestRenameTopology_OnlyChangesTheName(t *testing.T) {
 	const definition = `# A comment
 name: old # the name
 mgmt:
@@ -25,7 +25,7 @@ topology:
   links:
     - endpoints: ["a:eth1", "a:eth2"]
 `
-	renamed, err := renameDefinition(definition, "new-1234")
+	renamed, err := (&Service{}).renameTopology(definition, "new-1234")
 	require.NoError(t, err)
 
 	assert.Equal(t, `# A comment
@@ -44,8 +44,8 @@ topology:
 `, renamed)
 }
 
-func TestRenameDefinition_AddsAMissingName(t *testing.T) {
-	renamed, err := renameDefinition("topology: {}\n", "new")
+func TestRenameTopology_AddsAMissingName(t *testing.T) {
+	renamed, err := (&Service{}).renameTopology("topology: {}\n", "new")
 	require.NoError(t, err)
 
 	var parsed map[string]any
@@ -53,23 +53,23 @@ func TestRenameDefinition_AddsAMissingName(t *testing.T) {
 	assert.Equal(t, "new", parsed["name"])
 }
 
-func TestRenameDefinition_RejectsDefinitionsThatArentMappings(t *testing.T) {
+func TestRenameTopology_RejectsDefinitionsThatArentMappings(t *testing.T) {
 	for name, definition := range map[string]string{
 		"empty":    "",
 		"a list":   "- a\n- b\n",
 		"a string": "just text\n",
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := renameDefinition(definition, "new")
+			_, err := (&Service{}).renameTopology(definition, "new")
 			assert.Error(t, err)
 		})
 	}
 }
 
-// FuzzRenameDefinition checks that renaming changes the name and nothing else, whatever the definition looks like.
+// FuzzRenameTopology checks that renaming changes the name and nothing else, whatever the definition looks like.
 // The definition is compared to itself written back without the rename, as yaml.v3 changes some rare constructs
 // whenever it writes them, e.g. a null key becomes an empty string.
-func FuzzRenameDefinition(f *testing.F) {
+func FuzzRenameTopology(f *testing.F) {
 	for _, seed := range []string{
 		"name: a\ntopology: {}\n",
 		"# comment\nname: a # inline\nprefix: \"\"\n",
@@ -90,7 +90,7 @@ func FuzzRenameDefinition(f *testing.F) {
 	f.Add("name: >", "\t")
 
 	f.Fuzz(func(t *testing.T, definition string, name string) {
-		renamed, err := renameDefinition(definition, name)
+		renamed, err := (&Service{}).renameTopology(definition, name)
 		if err != nil {
 			return
 		}
@@ -150,9 +150,9 @@ func nameOf(definition any) any {
 }
 
 func TestCreateInstanceName_IsSbWithARandomSuffix(t *testing.T) {
-	name := createInstanceName()
+	name := generateInstanceName()
 
 	// netlab accepts lab names of up to 16 characters that start with a letter
 	assert.Regexp(t, `^sb-[0-9a-f]{12}$`, name)
-	assert.NotEqual(t, name, createInstanceName(), "every lab needs its own instance")
+	assert.NotEqual(t, name, generateInstanceName(), "every lab needs its own instance")
 }

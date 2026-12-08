@@ -612,8 +612,10 @@ func (s *Service) DeployLab(lab *lab.Lab) error {
 	instance, instanceRunning := s.instances[lab.UUID]
 
 	if !instanceRunning {
-		var topologyDefinitionString string
-		topologyFile, err := s.storageManager.GetRunEnvironment(lab.UUID, &topologyDefinitionString)
+		topologyFile, topologyDefinitionString, err := s.storageManager.GetLabEnvironment(
+			lab.UUID,
+			storage.ClabTopologyFile,
+		)
 
 		if err != nil {
 			log.Error(
@@ -656,7 +658,7 @@ func (s *Service) DeployLab(lab *lab.Lab) error {
 		instance, err = s.createInstance(
 			lab.InstanceName,
 			logNamespace,
-			*topologyFile,
+			topologyFile,
 			topologyDefinitionString,
 			lab.UUID,
 		)
@@ -1119,7 +1121,7 @@ func (s *Service) onNodeStarted(
 func (s *Service) createInstance(
 	name string,
 	logNamespace *socket.OutputNamespace[string],
-	topologyFle string,
+	topologyFile string,
 	topologyDefinitionString string,
 	labId string,
 ) (*Instance, error) {
@@ -1157,7 +1159,7 @@ func (s *Service) createInstance(
 		DeploymentCancel:  nil,
 		DeploymentMutex:   sync.Mutex{},
 		LogNamespace:      logNamespace,
-		TopologyFile:      topologyFle,
+		TopologyFile:      topologyFile,
 		Nodes:             nodes,
 		IsDestroyed:       false,
 	}, nil
@@ -1409,10 +1411,11 @@ func (s *Service) reviveInstances() {
 			continue
 		}
 
-		var topologyDefinition clabtypes.TopologyDefinition
-		var topologyDefinitionString string
-
-		if err = s.storageManager.ReadRunTopologyDefinition(savedLab.UUID, &topologyDefinitionString); err != nil {
+		topologyFile, definitionString, err := s.storageManager.GetLabEnvironment(
+			savedLab.UUID,
+			storage.ClabTopologyFile,
+		)
+		if err != nil {
 			log.Error(
 				"[NECRO] Failed to read topology for revived lab. Skipping",
 				"lab", savedLab.UUID,
@@ -1421,7 +1424,8 @@ func (s *Service) reviveInstances() {
 			continue
 		}
 
-		err = s.schemaService.Parse(topologyDefinitionString, &topologyDefinition, new(any))
+		var topologyDefinition clabtypes.TopologyDefinition
+		err = s.schemaService.Parse(definitionString, &topologyDefinition, new(any))
 		if err != nil {
 			log.Error(
 				"[NECRO] Failed to parse topology definition for revived lab. Skipping",
@@ -1447,7 +1451,7 @@ func (s *Service) reviveInstances() {
 		nodes, err := s.createNodesFromTopology(topologyDefinition, savedLab.UUID)
 		if err != nil {
 			log.Error(
-				"Failed to get nodes from topology definition for newly created instance",
+				"[NECRO] Failed to get nodes from topology definition for revived lab. Skipping",
 				"lab", savedLab.UUID,
 				"instance", savedLab.InstanceName,
 				"err", err.Error(),
@@ -1497,7 +1501,7 @@ func (s *Service) reviveInstances() {
 			Deployed:          time.Now(),
 			LatestStateChange: time.Now(),
 			Recovered:         true,
-			TopologyFile:      s.storageManager.GetRunTopologyDefinitionFile(savedLab.UUID),
+			TopologyFile:      topologyFile,
 			LogNamespace:      logNamespace,
 			DeploymentCtx:     deploymentCtx,
 			DeploymentCancel:  deploymentCancel,

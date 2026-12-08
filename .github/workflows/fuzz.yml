@@ -27,7 +27,7 @@ jobs:
           - { package: ./policy, name: FuzzHashInput }
           - { package: ./deployment/clab/stats, name: FuzzParseRemoteStats }
           - { package: ./sshserver, name: FuzzParseCaptureCommand }
-          - { package: ./domain/lab, name: FuzzRenameDefinition }
+          - { package: ./domain/lab, name: FuzzRenameTopology }
 
     steps:
       - name: Checkout code

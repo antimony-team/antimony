@@ -281,7 +281,7 @@ func TestDeployCommand_ALabKeepsTheApprovalOfItsTopologyCopy(t *testing.T) {
 
 	h.Dial("/cmd", h.Seed.Member.Token).Emit(deployCommand(labId)).RequireOk(nil)
 
-	runDefinition, err := os.ReadFile(h.Storage.GetRunTopologyDefinitionFile(labId))
+	runDefinition, err := os.ReadFile(h.Storage.GetLabTopologyDefinitionFile(labId, clabDefinitionFile))
 	require.NoError(t, err)
 	assert.NotContains(t, string(runDefinition), "privileged", "the lab must deploy the definition it was created with")
 }

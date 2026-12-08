@@ -218,21 +218,23 @@ func (s *Service) Create(ctx context.Context, req LabIn, authUser auth.Authentic
 		Collection:          labTopology.Collection,
 		TopologyDefinition:  &topologyDefinitionString,
 		TopologyAnnotations: &topologyAnnotationsString,
+		InstanceName:        generateInstanceName(),
 	}
 
-	var instanceName string
-	if instanceName, err = s.createLabEnvironment(lab); err != nil {
+	if err := s.createLabEnvironment(lab); err != nil {
+		s.removeLabEnvironment(lab)
+
 		log.Error(
 			"Failed to create lab environment",
 			"topology", labTopology.UUID,
 			"error", err.Error(),
 		)
+
 		return "", utils.ErrAntimony
 	}
 
-	lab.InstanceName = instanceName
-
 	if err := s.repo.Create(ctx, lab); err != nil {
+		s.removeLabEnvironment(lab)
 		return "", err
 	}
 
@@ -387,49 +389,56 @@ func (s *Service) deleteLab(ctx context.Context, lab *Lab) error {
 	return s.repo.Delete(ctx, lab)
 }
 
-func (s *Service) createLabEnvironment(lab *Lab) (string, error) {
-	instanceName := createInstanceName()
-
-	var topologyDefinitionString string
-	if err := s.renameTopology(lab.Topology.UUID, instanceName, &topologyDefinitionString); err != nil {
-		return "", err
-	}
-
-	var topologyFile string
-	if err := s.storageManager.CreateRunEnvironment(
-		lab.Topology.UUID,
-		lab.UUID,
-		topologyDefinitionString,
-		&topologyFile,
-	); err != nil {
-		return "", err
-	}
-
-	return instanceName, nil
-}
-
-// renameTopology reads a topology and returns its definition with the given name.
-func (s *Service) renameTopology(topologyId string, topologyName string, runTopologyDefinition *string) error {
+// createLabEnvironment creates the lab's run directory with its copy of the topology, named after the lab's instance.
+func (s *Service) createLabEnvironment(lab *Lab) error {
+	var err error
 	var definitionString string
-	if err := s.storageManager.ReadTopology(topologyId, &definitionString, new(string)); err != nil {
+
+	if _, err = s.storageManager.CreateLabEnvironment(lab.Topology.UUID, lab.UUID); err != nil {
 		return err
 	}
 
-	renamed, err := renameDefinition(definitionString, topologyName)
-	if err != nil {
+	if err = s.storageManager.ReadTopology(
+		lab.Topology.UUID,
+		storage.ClabTopologyFile,
+		&definitionString,
+		new(string),
+	); err != nil {
 		return err
 	}
 
-	*runTopologyDefinition = renamed
-	return nil
+	// The containerlab backend requires renaming of the topology in the definition, since containerlab can't run
+	// multiple labs with the same name.
+	if definitionString, err = s.renameTopology(
+		definitionString,
+		lab.InstanceName,
+	); err != nil {
+		return err
+	}
+
+	return s.storageManager.WriteLabTopology(lab.UUID, storage.ClabTopologyFile, definitionString)
 }
 
-// renameDefinition returns a topology definition with the given name. Only the value of the name changes,
-// everything else is written back as it was, including comments, anchors, the notation of links and the
-// fields Antimony doesn't know.
-func renameDefinition(definition string, name string) (string, error) {
+// removeLabEnvironment removes the run directory of a lab that couldn't be created.
+func (s *Service) removeLabEnvironment(lab *Lab) {
+	if err := s.storageManager.DeleteRunEnvironment(lab.UUID); err != nil {
+		log.Warn(
+			"Failed to remove run environment of lab that couldn't be created",
+			"lab", lab.UUID,
+			"error", err.Error(),
+		)
+	}
+}
+
+// renameTopology reads a topology and returns its new definition with the updated name.
+// Only the value of the name changes,  everything else is written back as it was, including comments, anchors,
+// the notation of links and the fields Antimony doesn't know.
+func (s *Service) renameTopology(
+	definitionString string,
+	topologyName string,
+) (string, error) {
 	var document yaml.Node
-	if err := yaml.Unmarshal([]byte(definition), &document); err != nil {
+	if err := yaml.Unmarshal([]byte(definitionString), &document); err != nil {
 		return "", err
 	}
 
@@ -443,12 +452,12 @@ func renameDefinition(definition string, name string) (string, error) {
 		nameNode.Anchor = ""
 	}
 
-	utils.SetMappingValue(document.Content[0], "name", name)
+	utils.SetMappingValue(document.Content[0], "name", topologyName)
 
 	return utils.EncodeYaml(&document)
 }
 
-// createInstanceName returns a randomly generated name for a lab instance
-func createInstanceName() string {
+// generateInstanceName returns a randomly generated name for a lab instance
+func generateInstanceName() string {
 	return "sb-" + strings.ReplaceAll(utils.GenerateUuid(), "-", "")[:12]
 }

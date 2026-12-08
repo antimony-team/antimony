@@ -15,6 +15,10 @@ import (
 	"github.com/antimony-team/antimony/server/src/utils"
 )
 
+const (
+	ClabTopologyFile = "topology.clab.yaml"
+)
+
 type Manager struct {
 	storagePath    string
 	runPath        string
@@ -27,9 +31,19 @@ type Manager struct {
 }
 
 func CreateManager(config *config.AntimonyConfig, isDevMode bool) *Manager {
+	storagePath, err := filepath.Abs(config.FileSystem.Storage)
+	if err != nil {
+		log.Fatal("Storage directory path is invalid. Exiting.", "dir", config.FileSystem.Storage, "err", err.Error())
+	}
+
+	runPath, err := filepath.Abs(config.FileSystem.Run)
+	if err != nil {
+		log.Fatal("Run directory path is invalid. Exiting.", "dir", config.FileSystem.Run, "err", err.Error())
+	}
+
 	manager := &Manager{
-		storagePath:    config.FileSystem.Storage,
-		runPath:        config.FileSystem.Run,
+		storagePath:    storagePath,
+		runPath:        runPath,
 		fileCache:      make(map[string]string),
 		fileCacheMutex: sync.Mutex{},
 		copyOptions: cp.Options{
@@ -50,66 +64,66 @@ func CreateManager(config *config.AntimonyConfig, isDevMode bool) *Manager {
 	return manager
 }
 
-func (m *Manager) CreateRunEnvironment(
+// CreateLabEnvironment creates a run folder for a given topologyId and labId and copies all the files from the
+// topology's storage directory. This function returns the absolute lab run directory path.
+func (m *Manager) CreateLabEnvironment(
 	topologyId string,
 	labId string,
-	topologyDefinition string,
-	topologyFilePath *string,
+) (string, error) {
+	topologyStoragePath := filepath.Join(m.storagePath, topologyId)
+	labRunDirectoryPath := filepath.Join(m.runPath, labId)
+
+	// Create the lab's run directory by copying the topology's storage folder
+	if err := cp.Copy(topologyStoragePath, labRunDirectoryPath, m.copyOptions); err != nil {
+		log.Errorf("Failed to create run environment for lab: %s", err.Error())
+		return "", err
+	}
+
+	return labRunDirectoryPath, nil
+}
+
+func (m *Manager) GetLabEnvironment(labId string, definitionFileName string) (string, string, error) {
+	labRunTopologyPath := m.GetLabTopologyDefinitionFile(labId, definitionFileName)
+
+	var definitionString string
+	if err := m.read(labRunTopologyPath, &definitionString); err != nil {
+		return "", "", err
+	}
+
+	return labRunTopologyPath, definitionString, nil
+}
+
+func (m *Manager) GetLabTopologyDefinitionFile(labId string, definitionFileName string) string {
+	return filepath.Join(m.runPath, labId, definitionFileName)
+}
+
+func (m *Manager) ReadTopology(
+	topologyId string,
+	definitionFile string,
+	definition *string,
+	annotations *string,
 ) error {
-	absoluteStoragePath := filepath.Join(m.storagePath, topologyId)
-	absoluteRunPath := filepath.Join(m.runPath, labId)
-
-	if err := cp.Copy(absoluteStoragePath, absoluteRunPath, m.copyOptions); err != nil {
-		log.Errorf("Failed to create run directory for lab: %s", err.Error())
+	if err := m.read(filepath.Join(m.storagePath, topologyId, definitionFile), definition); err != nil {
 		return err
 	}
 
-	runDefinitionPath := getRunDefinitionFilePath(labId)
-	if err := m.writeRun(runDefinitionPath, topologyDefinition); err != nil {
-		log.Errorf("Failed to write run definition for lab: %s", err.Error())
-		return err
-	}
-
-	*topologyFilePath = filepath.Join(m.runPath, runDefinitionPath)
-	return nil
+	return m.read(m.getAnnotationFilePath(topologyId, definitionFile), annotations)
 }
 
-func (m *Manager) GetRunTopologyDefinitionFile(labId string) string {
-	runDefinitionPath := getRunDefinitionFilePath(labId)
-	return filepath.Join(m.runPath, runDefinitionPath)
-}
-
-func (m *Manager) ReadRunTopologyDefinition(labId string, content *string) error {
-	return m.readRun(getRunDefinitionFilePath(labId), content)
-}
-
-func (m *Manager) GetRunEnvironment(labId string, definition *string) (*string, error) {
-	definitionPath := getRunDefinitionFilePath(labId)
-
-	if err := m.readRun(definitionPath, definition); err != nil {
-		return nil, err
-	}
-
-	return new(filepath.Join(m.runPath, definitionPath)), nil
-}
-
-func (m *Manager) ReadTopology(topologyId string, definition *string, annotations *string) error {
-	if err := m.readStorage(getDefinitionFilePath(topologyId), definition); err != nil {
-		return err
-	}
-
-	return m.readStorage(getAnnotationFilePath(topologyId), annotations)
-}
-
-func (m *Manager) WriteTopology(topologyId string, definition *string, annotations *string) error {
+func (m *Manager) WriteTopology(
+	topologyId string,
+	definitionFile string,
+	definition *string,
+	annotations *string,
+) error {
 	if definition != nil {
-		if err := m.writeStorage(getDefinitionFilePath(topologyId), *definition); err != nil {
+		if err := m.write(filepath.Join(m.storagePath, topologyId, definitionFile), *definition); err != nil {
 			return err
 		}
 	}
 
 	if annotations != nil {
-		if err := m.writeStorage(getAnnotationFilePath(topologyId), *annotations); err != nil {
+		if err := m.write(m.getAnnotationFilePath(topologyId, definitionFile), *annotations); err != nil {
 			return err
 		}
 	}
@@ -117,35 +131,43 @@ func (m *Manager) WriteTopology(topologyId string, definition *string, annotatio
 	return nil
 }
 
+func (m *Manager) WriteLabTopology(
+	labId string,
+	definitionFile string,
+	definition string,
+) error {
+	return m.write(filepath.Join(m.runPath, labId, definitionFile), definition)
+}
+
 func (m *Manager) ReadBindFile(topologyId string, filePath string, content *string) error {
-	relativePath, err := bindFilePath(topologyId, filePath)
+	absolutePath, err := m.getBindFilePath(topologyId, filePath)
 	if err != nil {
 		return err
 	}
 
-	return m.readStorage(relativePath, content)
+	return m.read(absolutePath, content)
 }
 
 func (m *Manager) WriteBindFile(topologyId string, filePath string, content string) error {
-	relativePath, err := bindFilePath(topologyId, filePath)
+	absolutePath, err := m.getBindFilePath(topologyId, filePath)
 	if err != nil {
 		return err
 	}
 
-	return m.writeStorage(relativePath, content)
+	return m.write(absolutePath, content)
 }
 
 func (m *Manager) DeleteBindFile(topologyId string, filePath string) error {
-	relativePath, err := bindFilePath(topologyId, filePath)
+	absolutePath, err := m.getBindFilePath(topologyId, filePath)
 	if err != nil {
 		return err
 	}
 
-	return m.deleteStorage(relativePath)
+	return m.delete(absolutePath)
 }
 
 func (m *Manager) DeleteRunEnvironment(labId string) error {
-	return m.deleteRun(labId)
+	return m.delete(filepath.Join(m.runPath, labId))
 }
 
 func (m *Manager) setupDirectories() {
@@ -166,30 +188,22 @@ func (m *Manager) setupDirectories() {
 	}
 }
 
-func (m *Manager) writeStorage(relativeFilePath string, content string) error {
-	return m.write(filepath.Join(m.storagePath, relativeFilePath), content)
+// getAnnotationFilePath returns the absolute path of a topology's annotations, which are named after its definition file.
+func (m *Manager) getAnnotationFilePath(topologyId string, definitionFile string) string {
+	return filepath.Join(m.storagePath, topologyId, definitionFile+".annotations.json")
 }
 
-func (m *Manager) writeRun(relativeFilePath string, content string) error {
-	return m.write(filepath.Join(m.runPath, relativeFilePath), content)
+// getBindFilePath returns the absolute storage path for a normalized bind file in the topology.
+func (m *Manager) getBindFilePath(topologyId string, filePath string) (string, error) {
+	cleaned, err := normalizeBindFilePath(filePath)
+	if err != nil {
+		return "", err
+	}
+
+	return filepath.Join(m.storagePath, topologyId, cleaned), nil
 }
 
-func (m *Manager) readStorage(relativeFilePath string, content *string) error {
-	return m.read(filepath.Join(m.storagePath, relativeFilePath), content)
-}
-
-func (m *Manager) readRun(relativeFilePath string, content *string) error {
-	return m.read(filepath.Join(m.runPath, relativeFilePath), content)
-}
-
-func (m *Manager) deleteStorage(relativePath string) error {
-	return m.delete(filepath.Join(m.storagePath, relativePath))
-}
-
-func (m *Manager) deleteRun(relativePath string) error {
-	return m.delete(filepath.Join(m.runPath, relativePath))
-}
-
+// read reads a file in storage by absolute file path
 func (m *Manager) read(absoluteFilePath string, content *string) error {
 	if data, err := os.ReadFile(absoluteFilePath); err != nil {
 		return err
@@ -200,6 +214,7 @@ func (m *Manager) read(absoluteFilePath string, content *string) error {
 	return nil
 }
 
+// write writes a file in storage by absolute file path
 func (m *Manager) write(absoluteFilePath string, content string) error {
 	if _, err := os.ReadDir(filepath.Dir(absoluteFilePath)); err != nil {
 		if err = os.MkdirAll(filepath.Dir(absoluteFilePath), m.dirPerm); err != nil {
@@ -211,6 +226,7 @@ func (m *Manager) write(absoluteFilePath string, content string) error {
 	return os.WriteFile(absoluteFilePath, ([]byte)(content), m.filePerm)
 }
 
+// delete deletes a file in storage by absolute file path
 func (m *Manager) delete(absolutePath string) error {
 	if err := os.RemoveAll(absolutePath); err != nil {
 		return err
@@ -288,27 +304,6 @@ func checkReservedBindFilePath(filePath string) error {
 	}
 
 	return nil
-}
-
-func getDefinitionFilePath(topologyId string) string {
-	return filepath.Join(topologyId, "topology.clab.yaml")
-}
-
-func getAnnotationFilePath(topologyId string) string {
-	return filepath.Join(topologyId, "topology.clab.yaml.annotations.json")
-}
-
-func getRunDefinitionFilePath(labId string) string {
-	return filepath.Join(labId, "topology.clab.yaml")
-}
-
-func bindFilePath(topologyId string, filePath string) (string, error) {
-	cleaned, err := normalizeBindFilePath(filePath)
-	if err != nil {
-		return "", err
-	}
-
-	return filepath.Join(topologyId, cleaned), nil
 }
 
 func isDirectoryWritable(path string) bool {

@@ -133,7 +133,7 @@ func (e *e2eEnv) createLab(t *testing.T, name string) string {
 	created, err := e.LabRepo.GetByUuid(t.Context(), labId)
 	require.NoError(t, err)
 	instanceName := created.InstanceName
-	topologyFile := e.Storage.GetRunTopologyDefinitionFile(labId)
+	topologyFile := e.Storage.GetLabTopologyDefinitionFile(labId, clabDefinitionFile)
 
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), e.timeout)

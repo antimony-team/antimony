@@ -258,8 +258,8 @@ func TestCreateLab_OwnerCanCreateOnADeployableCollection(t *testing.T) {
 		"the annotations must be snapshotted at creation time")
 
 	// The run environment must exist on disk so the lab can actually be deployed later.
-	var runDefinition string
-	require.NoError(t, h.Storage.ReadRunTopologyDefinition(createdID, &runDefinition))
+	_, runDefinition, err := h.Storage.GetLabEnvironment(createdID, clabDefinitionFile)
+	require.NoError(t, err)
 	assert.Contains(t, runDefinition, "name: "+stored.InstanceName,
 		"the run definition is renamed to the instance name")
 
@@ -280,7 +280,7 @@ func TestCreateLab_RunEnvironmentContainsTheAnnotations(t *testing.T) {
 		TopologyId: ptr(TopologyAdminID),
 	}, h.Seed.Admin.Token).RequireOk(&createdID)
 
-	runDefinitionFile := h.Storage.GetRunTopologyDefinitionFile(createdID)
+	runDefinitionFile := h.Storage.GetLabTopologyDefinitionFile(createdID, clabDefinitionFile)
 	runAnnotations, err := os.ReadFile(runDefinitionFile + ".annotations.json")
 	require.NoError(t, err)
 	assert.JSONEq(t, AdminTopologyAnnotations, string(runAnnotations))
@@ -328,8 +328,8 @@ topology:
 	stored, err := h.LabRepo.GetByUuid(t.Context(), createdID)
 	require.NoError(t, err)
 
-	var runDefinition string
-	require.NoError(t, h.Storage.ReadRunTopologyDefinition(createdID, &runDefinition))
+	_, runDefinition, err := h.Storage.GetLabEnvironment(createdID, clabDefinitionFile)
+	require.NoError(t, err)
 
 	assert.Contains(t, runDefinition, "# A comment that must survive the rename")
 	assert.Contains(t, runDefinition, "&linux", "anchors must be kept")
@@ -920,9 +920,8 @@ func TestDeleteLab_OwnerCanDelete(t *testing.T) {
 	require.Error(t, err, "the lab row must be gone")
 
 	// Unlike topologies, deleting a lab does reclaim its run environment.
-	var runDefinition string
-	require.Error(t, h.Storage.ReadRunTopologyDefinition(LabAdminID, &runDefinition),
-		"the run environment must be removed from disk")
+	_, _, err = h.Storage.GetLabEnvironment(LabAdminID, clabDefinitionFile)
+	require.Error(t, err, "the run environment must be removed from disk")
 
 	assert.Equal(t, []string{LabAdminID}, events.LabIdsFor("lab.deleted"))
 }
@@ -1028,8 +1027,8 @@ func TestDeleteLab_IsKeptWhenTheProviderCannotReleaseIt(t *testing.T) {
 	_, err := h.LabRepo.GetByUuid(t.Context(), LabAdminID)
 	require.NoError(t, err)
 
-	var runDefinition string
-	assert.NoError(t, h.Storage.ReadRunTopologyDefinition(LabAdminID, &runDefinition))
+	_, _, err = h.Storage.GetLabEnvironment(LabAdminID, clabDefinitionFile)
+	assert.NoError(t, err)
 }
 
 func TestDeleteLab_UnknownIdIsNotFound(t *testing.T) {

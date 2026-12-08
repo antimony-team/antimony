@@ -189,7 +189,7 @@ func TestCreateTopology_AdminCanCreateAnywhere(t *testing.T) {
 
 	// The definition must have been written to storage, not just recorded in the database.
 	var onDisk string
-	require.NoError(t, h.Storage.ReadTopology(createdID, &onDisk, new(string)))
+	require.NoError(t, h.Storage.ReadTopology(createdID, clabDefinitionFile, &onDisk, new(string)))
 	assert.Equal(t, freshTopologyDefinition, onDisk)
 }
 
@@ -205,7 +205,7 @@ func TestCreateTopology_StoresTheAnnotations(t *testing.T) {
 	}, h.Seed.Admin.Token).RequireOk(&createdID)
 
 	var definition, annotations string
-	require.NoError(t, h.Storage.ReadTopology(createdID, &definition, &annotations))
+	require.NoError(t, h.Storage.ReadTopology(createdID, clabDefinitionFile, &definition, &annotations))
 	assert.JSONEq(t, freshTopologyAnnotations, annotations, "the annotations must be written to storage")
 
 	var topologyOut transport.TopologyOut
@@ -468,7 +468,7 @@ func TestUpdateTopology_OwnerCanReplaceTheDefinition(t *testing.T) {
 	assert.Equal(t, "fresh-topo", stored.Name, "the name must be re-derived from the new definition")
 
 	var onDisk string
-	require.NoError(t, h.Storage.ReadTopology(TopologyAdminID, &onDisk, new(string)))
+	require.NoError(t, h.Storage.ReadTopology(TopologyAdminID, clabDefinitionFile, &onDisk, new(string)))
 	assert.Equal(t, freshTopologyDefinition, onDisk, "storage must be rewritten")
 }
 
@@ -486,7 +486,7 @@ func TestUpdateTopology_CanUpdateOnlyTheSyncUrl(t *testing.T) {
 	assert.Equal(t, "admin-topo", stored.Name, "the definition must be untouched")
 
 	var onDisk string
-	require.NoError(t, h.Storage.ReadTopology(TopologyAdminID, &onDisk, new(string)))
+	require.NoError(t, h.Storage.ReadTopology(TopologyAdminID, clabDefinitionFile, &onDisk, new(string)))
 	assert.Equal(t, AdminTopologyDefinition, onDisk)
 }
 
@@ -498,7 +498,7 @@ func TestUpdateTopology_CanUpdateOnlyTheAnnotations(t *testing.T) {
 	}, h.Seed.Admin.Token).RequireOk(nil)
 
 	var definition, annotations string
-	require.NoError(t, h.Storage.ReadTopology(TopologyAdminID, &definition, &annotations))
+	require.NoError(t, h.Storage.ReadTopology(TopologyAdminID, clabDefinitionFile, &definition, &annotations))
 	assert.JSONEq(t, freshTopologyAnnotations, annotations, "the annotations must be rewritten")
 	assert.Equal(t, AdminTopologyDefinition, definition, "the definition must be untouched")
 
@@ -515,7 +515,7 @@ func TestUpdateTopology_ReplacingTheDefinitionKeepsTheAnnotations(t *testing.T) 
 	}, h.Seed.Admin.Token).RequireOk(nil)
 
 	var definition, annotations string
-	require.NoError(t, h.Storage.ReadTopology(TopologyAdminID, &definition, &annotations))
+	require.NoError(t, h.Storage.ReadTopology(TopologyAdminID, clabDefinitionFile, &definition, &annotations))
 	assert.Equal(t, freshTopologyDefinition, definition)
 	assert.JSONEq(t, AdminTopologyAnnotations, annotations, "the annotations must be untouched")
 }
@@ -529,7 +529,7 @@ func TestUpdateTopology_CanReplaceDefinitionAndAnnotationsTogether(t *testing.T)
 	}, h.Seed.Admin.Token).RequireOk(nil)
 
 	var definition, annotations string
-	require.NoError(t, h.Storage.ReadTopology(TopologyAdminID, &definition, &annotations))
+	require.NoError(t, h.Storage.ReadTopology(TopologyAdminID, clabDefinitionFile, &definition, &annotations))
 	assert.Equal(t, freshTopologyDefinition, definition)
 	assert.JSONEq(t, freshTopologyAnnotations, annotations)
 }
@@ -544,7 +544,7 @@ func TestUpdateTopology_InvalidAnnotationsAreRejected(t *testing.T) {
 			}, h.Seed.Admin.Token).RequireError(http.StatusBadRequest, 3003)
 
 			var definition, onDisk string
-			require.NoError(t, h.Storage.ReadTopology(TopologyAdminID, &definition, &onDisk))
+			require.NoError(t, h.Storage.ReadTopology(TopologyAdminID, clabDefinitionFile, &definition, &onDisk))
 			assert.JSONEq(t, AdminTopologyAnnotations, onDisk, "storage must be left alone")
 		})
 	}
@@ -561,7 +561,7 @@ func TestUpdateTopology_InvalidAnnotationsDiscardTheWholeUpdate(t *testing.T) {
 	}, h.Seed.Admin.Token).RequireError(http.StatusBadRequest, 3003)
 
 	var definition, annotations string
-	require.NoError(t, h.Storage.ReadTopology(TopologyAdminID, &definition, &annotations))
+	require.NoError(t, h.Storage.ReadTopology(TopologyAdminID, clabDefinitionFile, &definition, &annotations))
 	assert.Equal(t, AdminTopologyDefinition, definition)
 	assert.JSONEq(t, AdminTopologyAnnotations, annotations)
 }
@@ -640,7 +640,7 @@ func TestUpdateTopology_InvalidDefinitionIsRejected(t *testing.T) {
 
 	// The stored definition must survive a rejected update.
 	var onDisk string
-	require.NoError(t, h.Storage.ReadTopology(TopologyAdminID, &onDisk, new(string)))
+	require.NoError(t, h.Storage.ReadTopology(TopologyAdminID, clabDefinitionFile, &onDisk, new(string)))
 	assert.Equal(t, AdminTopologyDefinition, onDisk)
 }
 
@@ -726,7 +726,7 @@ func TestDeleteTopology_LeavesTheDefinitionOnDisk(t *testing.T) {
 	h.DELETE("/topologies/"+TopologyAdminID, h.Seed.Admin.Token).RequireOk(nil)
 
 	var onDisk string
-	require.NoError(t, h.Storage.ReadTopology(TopologyAdminID, &onDisk, new(string)),
+	require.NoError(t, h.Storage.ReadTopology(TopologyAdminID, clabDefinitionFile, &onDisk, new(string)),
 		"the definition file is left behind after the row is deleted")
 	assert.Equal(t, AdminTopologyDefinition, onDisk)
 }

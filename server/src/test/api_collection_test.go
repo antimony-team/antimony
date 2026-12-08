@@ -425,9 +425,8 @@ func requireLabGone(t *testing.T, h *Harness, labId string) {
 	_, err := h.LabRepo.GetByUuid(t.Context(), labId)
 	require.ErrorIs(t, err, utils.ErrUuidNotFound, "lab %s must be deleted", labId)
 
-	var runDefinition string
-	assert.Error(t, h.Storage.ReadRunTopologyDefinition(labId, &runDefinition),
-		"the run environment of lab %s must be deleted", labId)
+	_, _, err = h.Storage.GetLabEnvironment(labId, clabDefinitionFile)
+	assert.Error(t, err, "the run environment of lab %s must be deleted", labId)
 }
 
 // requireLabKept asserts that a lab and its run environment still exist.
@@ -437,9 +436,8 @@ func requireLabKept(t *testing.T, h *Harness, labId string) {
 	_, err := h.LabRepo.GetByUuid(t.Context(), labId)
 	require.NoError(t, err, "lab %s must still exist", labId)
 
-	var runDefinition string
-	assert.NoError(t, h.Storage.ReadRunTopologyDefinition(labId, &runDefinition),
-		"the run environment of lab %s must still exist", labId)
+	_, _, err = h.Storage.GetLabEnvironment(labId, clabDefinitionFile)
+	assert.NoError(t, err, "the run environment of lab %s must still exist", labId)
 }
 
 func TestDeleteCollection_DeletesItsLabs(t *testing.T) {

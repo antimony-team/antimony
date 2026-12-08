@@ -443,7 +443,8 @@ func (s *Service) DeleteBindFile(
 }
 
 func (s *Service) saveTopology(topologyId string, definition *string, annotations *string) error {
-	if err := s.storageManager.WriteTopology(topologyId, definition, annotations); err != nil {
+	definitionFile := storage.ClabTopologyFile
+	if err := s.storageManager.WriteTopology(topologyId, definitionFile, definition, annotations); err != nil {
 		log.Errorf("Failed to write topology definition for %s: %s", topologyId, err.Error())
 		return err
 	}
@@ -455,7 +456,8 @@ func (s *Service) LoadTopology(topologyId string, bindFiles []BindFile) (string,
 	var definition string
 	var annotations string
 
-	if err := s.storageManager.ReadTopology(topologyId, &definition, &annotations); err != nil {
+	err := s.storageManager.ReadTopology(topologyId, storage.ClabTopologyFile, &definition, &annotations)
+	if err != nil {
 		log.Errorf("Failed to read topology for %s: %s", topologyId, err.Error())
 		return "", "", nil, err
 	}

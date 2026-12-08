@@ -12,7 +12,11 @@ import (
 	"github.com/antimony-team/antimony/server/src/domain/lab"
 	"github.com/antimony-team/antimony/server/src/domain/topology"
 	"github.com/antimony-team/antimony/server/src/domain/user"
+	"github.com/antimony-team/antimony/server/src/storage"
 )
+
+// clabDefinitionFile is the definition file of the containerlab topologies, in the run directories of their labs.
+var clabDefinitionFile = storage.ClabTopologyFile
 
 // Collection names. Access for non-admin users is granted by collection *name*, which is what the
 // Collections field of an authenticated user holds.
@@ -345,7 +349,7 @@ func (h *Harness) createTopology(
 ) topology.Topology {
 	h.T.Helper()
 
-	require.NoError(h.T, h.Storage.WriteTopology(uuid, &definition, &annotations))
+	require.NoError(h.T, h.Storage.WriteTopology(uuid, clabDefinitionFile, &definition, &annotations))
 
 	row := topology.Topology{
 		UUID:             uuid,
@@ -409,10 +413,9 @@ func (h *Harness) createLab(fixture labFixture) lab.Lab {
 	// which is what the real service writes and what the deployment provider sees.
 	runDefinition := renameTopologyDefinition(fixture.definition, fixture.instanceName)
 
-	var runTopologyFile string
-	require.NoError(h.T, h.Storage.CreateRunEnvironment(
-		fixture.topology.UUID, fixture.uuid, runDefinition, &runTopologyFile,
-	))
+	_, err := h.Storage.CreateLabEnvironment(fixture.topology.UUID, fixture.uuid)
+	require.NoError(h.T, err)
+	require.NoError(h.T, h.Storage.WriteLabTopology(fixture.uuid, clabDefinitionFile, runDefinition))
 
 	definition := fixture.definition
 	annotations := fixture.annotations
