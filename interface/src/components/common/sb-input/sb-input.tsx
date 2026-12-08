@@ -41,6 +41,9 @@ interface SBInputProps {
   autoComplete?: string;
   invalid?: boolean;
 
+  // Shows the error of a rejected value under the input, instead of in a tooltip next to it
+  inlineError?: boolean;
+
   // A fixed text in front of the input that isn't part of the value
   prefix?: string;
 
@@ -160,14 +163,16 @@ const SBInput = forwardRef<SBInputRef, SBInputProps>((props, ref) => {
       </If>
       {/* A new tooltip for every error. Otherwise, an error set while the last one is still fading out
           stays hidden, since the fade out ends after it. */}
-      <Tooltip
-        key={validationError}
-        id={inputId}
-        ref={tooltipRef}
-        isOpen={!!validationError}
-        content={validationError ?? undefined}
-        place="right"
-      />
+      <If condition={!props.inlineError}>
+        <Tooltip
+          key={validationError}
+          id={inputId}
+          ref={tooltipRef}
+          isOpen={!!validationError}
+          content={validationError ?? undefined}
+          place="right"
+        />
+      </If>
       <Choose>
         <When condition={props.doubleClick}></When>
       </Choose>
@@ -182,6 +187,11 @@ const SBInput = forwardRef<SBInputRef, SBInputProps>((props, ref) => {
         </When>
         <Otherwise>{inputField}</Otherwise>
       </Choose>
+      <If condition={props.inlineError && validationError}>
+        <small className="sb-input-error-text" role="alert">
+          {validationError}
+        </small>
+      </If>
     </div>
   );
 });

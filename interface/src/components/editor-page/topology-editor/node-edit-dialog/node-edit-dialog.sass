@@ -2,47 +2,186 @@
   width: clamp(800px, 45vw, 1000px)
   height: 85vh
 
-  .sb-node-edit-dialog-icon-container
-    padding: 16px
-    border-radius: 8px
+  .sb-dialog-content
     display: flex
-    align-content: center
-    justify-content: center
+    flex-direction: column
+    gap: 26px
 
-    &:hover
-      backdrop-filter: brightness(calc(1 + 0.4 * var(--lighten)))
+  .sb-node-edit-dialog-identity
+    display: flex
+    align-items: flex-start
+    gap: 18px
 
-    &:active
-      backdrop-filter: brightness(calc(1 + 0.25 * var(--lighten)))
+  .sb-node-edit-dialog-icon
+    position: relative
+    flex: 0 0 64px
+    height: 64px
+    margin-top: 4px
+    padding: 0
+    border: none
+    border-radius: 50%
+    background: none
+    cursor: pointer
 
     img
-      width: 122px
+      width: 64px
+      height: 64px
 
-  .sb-node-edit-dialog-header
-    font-size: 24px
-    margin: 16px 0 12px 0
+    &:hover img
+      filter: brightness(calc(1 + 0.15 * var(--lighten)))
 
-  .p-accordion
-    margin-top: 8px
+    &:focus-visible
+      outline: 2px solid var(--accent)
+      outline-offset: 3px
 
-.sb-icon-selector-panel
-  padding: 8px !important
+  .sb-node-edit-dialog-icon-badge
+    position: absolute
+    right: -6px
+    bottom: -4px
+    display: flex
+    align-items: center
+    justify-content: center
+    width: 26px
+    height: 26px
+    border: 2px solid var(--surface-overlay)
+    border-radius: 50%
+    background-color: var(--surface-selected)
+    color: var(--text)
 
-  .sb-icon-selector-container
-    display: grid
-    grid-template-columns: repeat(4, 1fr)
+    .pi
+      font-size: 11px
 
-    .sb-icon-selector-entry
-      padding: 10px
-      border-radius: 8px
-      text-align: center
+  .sb-node-edit-dialog-field
+    flex: 1
+    min-width: 0
+    display: flex
+    flex-direction: column
+    gap: 0.5rem
+
+  .sb-node-edit-dialog-label
+    display: flex
+    align-items: center
+    gap: 8px
+
+  .sb-node-edit-dialog-kind
+    width: 100%
+
+    .p-dropdown-label
+      font-family: Iosevka, monospace
+
+  .sb-node-edit-dialog-section-header
+    display: flex
+    align-items: center
+    gap: 8px
+    min-height: 32px
+
+    h2
+      margin: 0
+      font-size: 15px
+      font-weight: 600
+      color: var(--text)
+
+    .sb-property-table-add-button
+      margin-left: auto
+
+  .sb-node-edit-dialog-section-count
+    font-size: 13px
+    font-weight: 400
+    color: var(--text-muted)
+
+  .sb-node-edit-dialog-section-hint
+    margin-left: auto
+    font-size: 12.5px
+    color: var(--text-muted)
+
+  .sb-node-edit-dialog-settings
+    border: 1px solid var(--border)
+    border-radius: 10px
+    overflow: hidden
+
+    .p-accordion-tab + .p-accordion-tab
+      border-top: 1px solid var(--border)
+
+    .p-accordion-header-link
+      gap: 10px
+      height: 46px
+      padding: 0 14px
+      border-radius: 0
 
       &:hover
-        backdrop-filter: brightness(calc(1 + 0.4 * var(--lighten)))
+        background-color: var(--hover)
 
-      &:active
-        backdrop-filter: brightness(calc(1 + 0.25 * var(--lighten)))
+    .p-accordion-header.p-highlight .p-accordion-header-link
+      background-color: color-mix(in oklab, var(--text) 4%, transparent)
 
-      img
-        width: 80px
-        margin-bottom: 4px
+    .p-accordion-header-text
+      flex: 1
+      display: flex
+      align-items: center
+      font-size: 14px
+      font-weight: 500
+
+      .sb-node-edit-dialog-section-count
+        margin-left: auto
+
+    .p-accordion-content
+      padding: 2px 14px 12px 38px
+
+.sb-node-edit-dialog-popover
+  margin-top: 6px
+  padding: 8px
+  border-radius: 10px
+  background-color: var(--surface-overlay)
+  box-shadow: 0 12px 36px var(--shadow), 0 1px 4px var(--shadow-near)
+
+  // No arrow, like the menus
+  &::after
+    display: none
+
+.sb-icon-selector-panel
+  .sb-icon-selector-container
+    display: grid
+    grid-template-columns: repeat(5, 80px)
+    gap: 4px
+
+  .sb-icon-selector-entry
+    display: flex
+    flex-direction: column
+    align-items: center
+    gap: 6px
+    padding: 10px 0 8px
+    border: none
+    border-radius: 8px
+    background: none
+    color: var(--text)
+    font-size: 12.5px
+    cursor: pointer
+
+    img
+      width: 40px
+
+    &:hover
+      background-color: var(--hover)
+
+    &[aria-pressed="true"]
+      position: relative
+      background-color: color-mix(in oklab, var(--accent) 12%, transparent)
+      box-shadow: inset 0 0 0 1px var(--accent)
+
+      &::after
+        content: "\e909"
+        position: absolute
+        top: 6px
+        right: 7px
+        font: 10px primeicons
+        color: var(--accent)
+
+.sb-node-edit-dialog-kind-panel
+  .p-dropdown-item
+    font-family: Iosevka, monospace
+
+    &.p-highlight::after
+      content: "\e909"
+      margin-left: auto
+      font-family: primeicons
+      color: var(--accent)

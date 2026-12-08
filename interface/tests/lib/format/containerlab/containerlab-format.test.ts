@@ -77,6 +77,35 @@ describe('validation', () => {
     );
   });
 
+  it('names a pattern by the description of its definition', () => {
+    const patterned = new ContainerlabFormat(() =>
+      new Ajv().compile({
+        type: 'object',
+        properties: {
+          name: {type: 'string', pattern: '^[a-z]+$'},
+          address: {$ref: '#/definitions/ipv4-addr'},
+        },
+        definitions: {
+          'ipv4-addr': {
+            type: 'string',
+            description: 'IPv4 address',
+            pattern: '^[0-9.]+$',
+          },
+        },
+      }),
+    );
+    const check = (source: string) => patterned.check(patterned.read(source)!);
+
+    expect(check('address: router\n')).toEqual({
+      path: '/address',
+      message: 'must be a valid IPv4 address',
+    });
+    expect(check('name: Lab\n')).toEqual({
+      path: '/name',
+      message: 'must match the expected format',
+    });
+  });
+
   it('reports that the schema is not loaded', () => {
     const unloaded = new ContainerlabFormat(() => null);
 

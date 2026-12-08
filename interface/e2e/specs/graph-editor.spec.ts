@@ -117,6 +117,61 @@ test.describe('nodes and links', () => {
     await expect(dialog.field('Name')).toHaveValue('host1');
   });
 
+  test('a property is added to a node from the list', async ({
+    page,
+    api,
+    createTopology,
+  }) => {
+    const topology = await createTopology();
+    const {editor, graph} = await openGraph(page, topology);
+    await graph.clickNode('host1', {clickCount: 2});
+    const dialog = new Dialog(page, 'Edit node');
+
+    await dialog.button('Add property').click();
+    await page.getByLabel('Search properties').fill('startup-delay');
+    await page.getByRole('button', {name: /^startup-delay/}).click();
+    await dialog.fill('startup-delay', '5');
+    await dialog.submit('Save');
+
+    await editor.editor.save.click();
+    await expect
+      .poll(async () => (await api.getTopology(topology.id)).definition)
+      .toMatch(/startup-delay: 5/);
+  });
+
+  test('an environment variable is added and a name that is set is refused', async ({
+    page,
+    api,
+    createTopology,
+  }) => {
+    const topology = await createTopology();
+    const {editor, graph} = await openGraph(page, topology);
+    await graph.clickNode('host1', {clickCount: 2});
+    const dialog = new Dialog(page, 'Edit node');
+    await dialog.root.getByText('Environment variables').click();
+
+    await dialog.button('Add variable').click();
+    await dialog.field('Name of the new entry').fill('ROUTER_ID');
+    await dialog.field('Name of the new entry').press('Enter');
+    await dialog.field('Value of the new entry').fill('10.0.0.1');
+    await dialog.field('Value of the new entry').press('Enter');
+
+    await dialog.button('Add variable').click();
+    await dialog.field('Name of the new entry').fill('ROUTER_ID');
+    await dialog.field('Name of the new entry').press('Enter');
+    await expect(dialog.validationError()).toHaveText(
+      'ROUTER_ID is already set',
+    );
+    await dialog.field('Name of the new entry').press('Escape');
+    await expect(dialog.field('Name of the new entry')).toBeHidden();
+
+    await dialog.submit('Save');
+    await editor.editor.save.click();
+    await expect
+      .poll(async () => (await api.getTopology(topology.id)).definition)
+      .toMatch(/env:\s*\n\s*ROUTER_ID: 10\.0\.0\.1/);
+  });
+
   test('a node can be renamed in place', async ({
     page,
     api,

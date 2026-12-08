@@ -1,85 +1,186 @@
-.sb-property-table
-  margin-bottom: 8px
+.sb-property-section
+  display: flex
+  flex-direction: column
+  gap: 6px
 
-  .p-button-icon-only
-    border: none !important
+.sb-property-table
+  width: 100%
+  border-collapse: collapse
+  table-layout: fixed
+
+  th
+    padding: 6px 0
+    font-size: 12.5px
+    font-weight: 500
+    text-align: left
+    color: var(--text-muted)
+
+  tbody tr
+    border-top: 1px solid var(--border)
+
+  // An error under a field makes its row higher, the other fields stay at the top
+  td
+    padding: 7px 0
+    vertical-align: top
+
+  .sb-property-table-key
+    width: 230px
+    padding-right: 12px
+
+  .sb-property-table-actions
+    width: 40px
+    text-align: right
+
+  td.sb-property-table-actions
+    padding-top: 8px
+
+  .sb-property-table-value > .p-checkbox
+    margin-top: 6px
+
+  .sb-property-table-key-content
+    display: flex
+    align-items: center
+    gap: 8px
+    min-width: 0
+    min-height: 32px
+
+  .sb-property-table-key-name
+    overflow: hidden
+    text-overflow: ellipsis
+    white-space: nowrap
+    font: 13px Iosevka, monospace
+
+  .sb-input
+    height: 32px
+    padding: 0 10px
+    border-radius: 6px
+    background-color: var(--surface-inset)
+    font: 13px Iosevka, monospace
+    text-overflow: ellipsis
+
+    &:placeholder-shown
+      font-weight: 400
+
+    &::placeholder
+      font-style: normal
+
+  .p-dropdown
+    width: 100%
+    height: 32px
+    border-radius: 6px
+    background-color: var(--surface-inset)
+
+    .p-dropdown-label
+      display: flex
+      align-items: center
+      padding: 0 10px
+      font: 13px Iosevka, monospace
+
+  .sb-property-table-inherited
+    opacity: 0.5
+
+  .sb-property-table-action
+    width: 30px
+    height: 30px
+    padding: 0
+    border-radius: 6px
+    color: var(--text-faint)
 
     &:hover
-      border: none !important
+      background-color: var(--hover)
+      color: var(--text)
+
+  .sb-property-table-remove:hover
+    background-color: color-mix(in oklab, var(--danger-color-text) 12%, transparent)
+    color: var(--danger-color-text)
+
+.sb-property-chip
+  flex: 0 0 auto
+  display: inline-flex
+  align-items: center
+  height: 20px
+  padding: 0 7px
+  border-radius: 5px
+  font-size: 12px
+  font-weight: 500
+
+  &.sb-property-chip-inherited
+    background-color: color-mix(in oklab, var(--text) 10%, transparent)
+    color: var(--text-muted)
+
+  &.sb-property-chip-new
+    background-color: color-mix(in oklab, var(--info-color-text) 14%, transparent)
+    color: var(--info-color-text)
+
+  &.sb-property-chip-edited
+    background-color: color-mix(in oklab, var(--warning-color-text) 14%, transparent)
+    color: var(--warning-color-text)
+
+.sb-property-table-empty
+  margin: 0
+  padding: 12px 0
+  border-top: 1px solid var(--border)
+  font-size: 13.5px
+  color: var(--text-muted)
+
+.sb-property-table-add-button.p-button
+  align-self: flex-start
+  height: 30px
+  padding: 0 10px
+  border-radius: 6px
+  color: var(--accent)
+  font-size: 13.5px
+  font-weight: 500
+
+  .p-button-icon
+    font-size: 13px
 
 .sb-node-new-property-overlay
-  background-color: var(--surface-overlay)
-  border-color: var(--border)
+  width: 384px
 
-  .p-inputtext
+  .p-icon-field, .p-inputtext
     width: 100%
 
-  .p-listbox
+  .sb-node-new-property-list
+    max-height: 320px
+    margin: 6px 0 0
+    padding: 0
+    overflow-y: auto
+    list-style: none
+
+  .sb-node-new-property-option
+    display: flex
+    flex-direction: column
+    gap: 2px
+    width: 100%
+    padding: 7px 10px
     border: none
-    width: auto !important
-    margin-top: 12px
-    border-radius: 0
-    background-color: transparent
+    border-radius: 6px
+    background: none
+    color: var(--text)
+    text-align: left
+    cursor: pointer
 
-    .p-listbox-list-wrapper
-      height: 310px
-      width: 260px
-      overflow-y: auto
+    &:hover, &:focus-visible
+      background-color: var(--hover)
 
-    .p-listbox-empty-message
-      padding-left: 12px
+  .sb-node-new-property-key
+    font: 13px Iosevka, monospace
 
-    .p-listbox-item-group
-      background-color: transparent
-      border: 1px solid transparent
-      padding: 0
-      margin-right: 12px
-      user-select: none
-      font-weight: 400
-      cursor: pointer
-      border-radius: 2px
+    mark
+      background: none
+      color: var(--accent)
 
-      div
-        padding: 12px
+  .sb-node-new-property-description
+    display: -webkit-box
+    -webkit-line-clamp: 2
+    -webkit-box-orient: vertical
+    overflow: hidden
+    font-size: 12.5px
+    line-height: 1.4
+    color: var(--text-muted)
 
-      &:hover
-        backdrop-filter: brightness(calc(1 + 0.2 * var(--lighten)))
-
-      &:active
-        backdrop-filter: brightness(calc(1 + 0.3 * var(--lighten)))
-
-    .p-listbox-list
-      padding: 0
-
-.sb-property-table-add-button
-  padding: 8px 12px
-  color: var(--text)
-  border: 1px dashed var(--border)
-  border-radius: 2px
-  width: 100%
-  display: flex
-  justify-content: center
-
-  .p-button-label
-    flex: revert
-
-.sb-property-table-key
-  width: 270px
-  display: flex
-  align-items: center
-  gap: 8px
-  padding-right: 4px
-
-.sb-property-table-value
-  width: 100%
-
-.sb-property-table-type
-  // For some reason width doesn't work here with table-layout: auto.
-  min-width: 90px
-  max-width: 90px
-
-.sb-property-table-actions
-  width: 100px
-
-.sb-property-table-inherited
-  opacity: 0.5
+  .sb-node-new-property-empty
+    margin: 8px 10px 4px
+    font-size: 13px
+    color: var(--text-muted)

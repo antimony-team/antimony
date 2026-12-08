@@ -1,4 +1,4 @@
-import {isEqual} from 'lodash-es';
+import {isEqual, upperFirst} from 'lodash-es';
 import objectPath from 'object-path';
 
 import {TopologyFormat} from '@sb/lib/format/topology-format';
@@ -204,18 +204,48 @@ export class NodeEditor {
   }
 
   /**
+   * Returns the description of a property from the schema.
+   *
+   * @param propertyKey The key of the property.
+   * @param schemaKey The key path to the schema definition of the object.
+   */
+  public getPropertyDescription(
+    propertyKey: string,
+    schemaKey: string = 'node-config',
+  ): string | undefined {
+    return this.getPropertyType(propertyKey, schemaKey).description;
+  }
+
+  /**
    * Adds a new property to an object of the current node.
    *
    * @param propertyKey The key of the property.
    * @param objectRootPath The key path of the property's parent.
    * @param schemaRootPath The key path of the property's parent in the schema.
+   * @param value The value of the property, the default of its type if not given.
    */
   public addProperty(
     propertyKey: string,
     objectRootPath: string,
     schemaRootPath: string,
+    value?: FieldType,
   ): string | null {
-    return this.setPropertyDefault(propertyKey, objectRootPath, schemaRootPath);
+    if (
+      this.getNode()?.own(this.propertyPath(objectRootPath, propertyKey)) !==
+      undefined
+    ) {
+      return `${propertyKey} is already set`;
+    }
+
+    if (value === undefined) {
+      return this.setPropertyDefault(
+        propertyKey,
+        objectRootPath,
+        schemaRootPath,
+      );
+    }
+
+    return this.updatePropertyValue(propertyKey, objectRootPath, value);
   }
 
   /**
@@ -361,6 +391,13 @@ export class NodeEditor {
     newKey: string,
   ): string | null {
     const node = this.editingNodeIn(this.editingTopology);
+
+    if (
+      newKey !== propertyKey &&
+      node.own(this.propertyPath(objectRootPath, newKey)) !== undefined
+    ) {
+      return `${newKey} is already set`;
+    }
     const updatedTopology = this.editingNodeIn(
       node.set(
         this.propertyPath(objectRootPath, newKey),
@@ -672,14 +709,15 @@ export class NodeEditor {
     topology: TopologyDefinition,
     customErrorMessage: string | null = null,
   ): string | null {
-    const errorMessage = this.format.validate(topology);
+    const error = this.format.check(topology);
 
-    if (errorMessage === null) {
+    if (error === null) {
       this.editingTopology = topology;
       this.onEdit.update(topology);
       return null;
     }
 
+    const errorMessage = `${error.path} ${error.message}`.trim();
     console.error(
       `[YAML] Failed to apply node edit: ${errorMessage}`,
       topology,
@@ -688,7 +726,9 @@ export class NodeEditor {
       customErrorMessage ?? errorMessage,
       'YAML Schema Error',
     );
-    return errorMessage;
+
+    // The message is shown at the field of the value, which stands for the path
+    return upperFirst(error.message);
   }
 
   /**

@@ -170,6 +170,10 @@ describe('NodeEditor', () => {
       ]);
     });
 
+    it('describes a property that is not set by its schema', () => {
+      expect(editor.getPropertyDescription('auto-remove')).toBe('Auto remove');
+    });
+
     it('has no restrictions on the keys of an object without known properties', () => {
       expect(
         editor.getAvailableProperties('env', 'node-config.properties.env'),
@@ -193,7 +197,7 @@ describe('NodeEditor', () => {
     it('rejects a value the schema does not accept', () => {
       const error = property('startup-delay').onUpdateValue('soon');
 
-      expect(error).not.toBeNull();
+      expect(error).toBe('Must be integer');
       expect(statusMessageStore.error).toHaveBeenCalledWith(
         "Invalid value for property '/startup-delay'",
         'YAML Schema Error',
@@ -227,6 +231,20 @@ describe('NodeEditor', () => {
       home.onUpdateKey('USER_HOME');
 
       expect(editor.getNode()!.own(['env'])).toEqual({USER_HOME: '/root'});
+    });
+
+    it('does not rename the key of an entry to one the node already sets', () => {
+      editor.addProperty('PATH', 'env', 'node-config.properties.env');
+      const [home] = editor.getObjectProperties(
+        'env',
+        'node-config.properties.env',
+      );
+
+      expect(home.onUpdateKey('PATH')).toBe('PATH is already set');
+      expect(editor.getNode()!.own(['env'])).toEqual({
+        HOME: '/root',
+        PATH: '',
+      });
     });
 
     it('adds properties with the default of their type', () => {
@@ -266,6 +284,30 @@ describe('NodeEditor', () => {
       editor.addProperty('unknown-key', '', 'node-config');
 
       expect(property('unknown-key').type).toBe('string');
+    });
+
+    it('adds an entry with its value', () => {
+      expect(
+        editor.addProperty(
+          'PATH',
+          'env',
+          'node-config.properties.env',
+          '/usr/bin',
+        ),
+      ).toBeNull();
+
+      expect(editor.getNode()!.own(['env'])).toEqual({
+        HOME: '/root',
+        PATH: '/usr/bin',
+      });
+    });
+
+    it('does not add an entry the node already sets', () => {
+      expect(
+        editor.addProperty('HOME', 'env', 'node-config.properties.env', '/'),
+      ).toBe('HOME is already set');
+
+      expect(editor.getNode()!.own(['env'])).toEqual({HOME: '/root'});
     });
 
     it('adds a property to a node that is not written yet', () => {

@@ -81,9 +81,13 @@ export class Dialog {
     await panel.getByRole('option', {name: option, exact: true}).click();
   }
 
-  /** The message an input shows when its value is rejected (a tooltip next to the input). */
+  /** The message an input shows when its value is rejected, a tooltip next to the input or a line under it. */
   validationError(): Locator {
-    return this.root.page().getByRole('tooltip').filter({visible: true});
+    return this.root
+      .page()
+      .getByRole('tooltip')
+      .or(this.root.getByRole('alert'))
+      .filter({visible: true});
   }
 }
 

@@ -1,6 +1,5 @@
 import React, {useCallback, useEffect, useState} from 'react';
 
-import {Image} from 'primereact/image';
 import {InputNumber, InputNumberChangeEvent} from 'primereact/inputnumber';
 
 import {interfaceName, matchInterface} from '@sb/lib/graph/interfaces';
@@ -71,44 +70,91 @@ const NodeConnectionTable = (props: NodeConnectionTableProps) => {
     );
   }
 
+  function interfaceField(
+    link: TopologyLink,
+    end: ReturnType<typeof linkEnds>[number],
+  ) {
+    const [prefix, suffix] = end.pattern.pattern.split('$');
+
+    return (
+      <InputNumber
+        className="node-connection-table-interface"
+        value={end.number}
+        min={end.pattern.start}
+        max={99}
+        prefix={prefix}
+        suffix={suffix}
+        onChange={e => onInterfaceChange(link, end, e)}
+        showButtons
+        aria-label={`Interface of ${end.endpoint.node}`}
+      />
+    );
+  }
+
   return (
-    <div className="node-connection-table">
+    <div className="sb-property-section">
+      <div className="sb-node-edit-dialog-section-header">
+        <h2>Connections</h2>
+        <span className="sb-node-edit-dialog-section-count">
+          {links.length}
+        </span>
+        <span className="sb-node-edit-dialog-section-hint">
+          Links are drawn in the graph
+        </span>
+      </div>
       <Choose>
         <When condition={links.length > 0}>
-          {links.map(link => (
-            <div className="node-connection-table-entry" key={link.index}>
-              {linkEnds(link).map(end => (
-                <div
-                  className="node-connection-table-entry-group"
-                  key={end.endpointIndex}
-                >
-                  <Image
-                    src={deviceStore.getNodeIcon(
-                      props.nodeEditor.getNodeIcon(end.endpoint.node),
-                    )}
-                    width="45px"
-                    alt=""
-                  />
-                  <span className="node-connection-table-entry-text">
-                    {end.endpoint.node}:{end.endpoint.interface}
-                  </span>
-                  <InputNumber
-                    value={end.number}
-                    min={end.pattern.start}
-                    max={99}
-                    onChange={e => onInterfaceChange(link, end, e)}
-                    showButtons
-                    aria-label={`Interface of ${end.endpoint.node}`}
-                  />
-                </div>
-              ))}
-            </div>
-          ))}
+          <table className="node-connection-table">
+            <thead>
+              <tr>
+                <th scope="col" className="node-connection-table-local">
+                  Interface
+                </th>
+                <td></td>
+                <th scope="col" className="node-connection-table-peer">
+                  Connected to
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {links.map(link => {
+                const [local, peer] = linkEnds(link);
+
+                return (
+                  <tr key={link.index}>
+                    <td className="node-connection-table-local">
+                      {interfaceField(link, local)}
+                    </td>
+                    <td aria-hidden="true">
+                      <span className="node-connection-table-line" />
+                    </td>
+                    <td className="node-connection-table-peer">
+                      <div className="node-connection-table-peer-content">
+                        <img
+                          src={deviceStore.getNodeIcon(
+                            props.nodeEditor.getNodeIcon(peer.endpoint.node),
+                          )}
+                          alt=""
+                        />
+                        <span
+                          className="node-connection-table-peer-name"
+                          title={peer.endpoint.node}
+                        >
+                          {peer.endpoint.node}
+                        </span>
+                        {interfaceField(link, peer)}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </When>
         <Otherwise>
-          <span className="node-connection-table-empty">
-            This node does not have any connections.
-          </span>
+          <p className="sb-property-table-empty">
+            No links. Draw one from the node in the graph.
+          </p>
         </Otherwise>
       </Choose>
     </div>

@@ -4,7 +4,6 @@ import classNames from 'classnames';
 
 import {Button} from 'primereact/button';
 import {Checkbox} from 'primereact/checkbox';
-import {Message} from 'primereact/message';
 import {Tooltip} from 'primereact/tooltip';
 
 import SBDropdown from '@sb/components/common/sb-dropdown/sb-dropdown';
@@ -17,7 +16,6 @@ interface NodePropertyTableRowProps {
   propertyKey: string;
   property: PropertyIO;
 
-  showType?: boolean;
   isKeyEditable?: boolean;
 }
 
@@ -33,10 +31,14 @@ const NodePropertyTableRow = (props: NodePropertyTableRowProps) => {
   const isInherited = props.property.value === undefined;
   const hasInheritedValue = props.property.inheritedValue !== undefined;
 
+  // A list adds its entries to the inherited ones, so it shows inherited values next to its own
+  const showsInheritedValue =
+    isInherited || (props.property.isArray && hasInheritedValue);
+
   // An inherited value is shown as the placeholder, so writing a value doesn't need clearing the field
   const placeholder =
     isInherited && hasInheritedValue
-      ? `${String(props.property.inheritedValue)} (inherited)`
+      ? String(props.property.inheritedValue)
       : 'Empty';
 
   function onTextInputSubmit(value: string): string | null {
@@ -50,43 +52,49 @@ const NodePropertyTableRow = (props: NodePropertyTableRowProps) => {
   return (
     <tr>
       <td className="sb-property-table-key">
-        <Choose>
-          <When condition={props.property.wasAdded}>
-            <Message className="sb-mini-message" severity="info" text="New" />
-          </When>
-          <When condition={props.property.wasEdited}>
-            <Message
-              className="sb-mini-message"
-              severity="warn"
-              text="Edited"
-            />
-          </When>
-        </Choose>
-        <Choose>
-          <When condition={props.isKeyEditable && !isInherited}>
-            <SBInput
-              key={props.property.key}
-              onValueSubmit={props.property.onUpdateKey}
-              defaultValue={props.property.key}
-              placeholder="Empty"
-              ariaLabel="Key"
-              isHidden={true}
-              tooltip={props.property.description}
-            />
-          </When>
-          <Otherwise>
-            <span
-              id={props.propertyKey}
-              data-pr-tooltip={props.property.description}
-              data-pr-position="right"
-            >
-              {props.propertyKey}
+        <div className="sb-property-table-key-content">
+          <Choose>
+            <When condition={props.isKeyEditable && !isInherited}>
+              <SBInput
+                key={props.property.key}
+                onValueSubmit={props.property.onUpdateKey}
+                defaultValue={props.property.key}
+                placeholder="Name"
+                ariaLabel="Key"
+                tooltip={props.property.description}
+                inlineError={true}
+              />
+            </When>
+            <Otherwise>
+              <span
+                id={props.propertyKey}
+                className="sb-property-table-key-name"
+                data-pr-tooltip={props.property.description}
+                data-pr-position="right"
+              >
+                {props.propertyKey}
+              </span>
+              <Tooltip target={'#' + props.propertyKey} />
+            </Otherwise>
+          </Choose>
+          <If condition={showsInheritedValue}>
+            <span className="sb-property-chip sb-property-chip-inherited">
+              Inherited
             </span>
-            <Tooltip target={'#' + props.propertyKey} />
-          </Otherwise>
-        </Choose>
+          </If>
+          <Choose>
+            <When condition={props.property.wasAdded}>
+              <span className="sb-property-chip sb-property-chip-new">New</span>
+            </When>
+            <When condition={props.property.wasEdited}>
+              <span className="sb-property-chip sb-property-chip-edited">
+                Edited
+              </span>
+            </When>
+          </Choose>
+        </div>
       </td>
-      <td>
+      <td className="sb-property-table-value">
         <Choose>
           <When condition={dropdownOptions}>
             <SBDropdown
@@ -95,10 +103,7 @@ const NodePropertyTableRow = (props: NodePropertyTableRowProps) => {
               options={dropdownOptions!}
               optionLabel="value"
               ariaLabel={props.propertyKey}
-              isHidden={true}
               hasFilter={true}
-              icon="pi-cog"
-              useItemTemplate={true}
               onValueSubmit={props.property.onUpdateValue}
             />
           </When>
@@ -113,8 +118,6 @@ const NodePropertyTableRow = (props: NodePropertyTableRowProps) => {
                 ((props.property.value ??
                   props.property.inheritedValue) as boolean) ?? false
               }
-              tooltip={isInherited ? 'Inherited' : undefined}
-              tooltipOptions={{showDelay: 500}}
             />
           </When>
           <When condition={props.property.isArray}>
@@ -138,24 +141,18 @@ const NodePropertyTableRow = (props: NodePropertyTableRowProps) => {
               placeholder={placeholder}
               ariaLabel={props.propertyKey}
               keyfilter={props.property.type === 'number' ? 'int' : undefined}
-              isHidden={true}
+              inlineError={true}
             />
           </Otherwise>
         </Choose>
       </td>
-      <If condition={props.showType}>
-        <td className="sb-property-table-type">
-          {dropdownOptions ? 'enum' : props.property.type}
-        </td>
-      </If>
-      <td className="flex justify-content-center">
+      <td className="sb-property-table-actions">
         <Choose>
           <When condition={isInherited}></When>
           <When condition={hasInheritedValue}>
             <Button
               icon="pi pi-undo"
-              severity="secondary"
-              rounded
+              className="sb-property-table-action"
               text
               onClick={props.property.onReset}
               tooltip="Reset to the inherited value"
@@ -166,8 +163,7 @@ const NodePropertyTableRow = (props: NodePropertyTableRowProps) => {
           <Otherwise>
             <Button
               icon="pi pi-trash"
-              severity="danger"
-              rounded
+              className="sb-property-table-action sb-property-table-remove"
               text
               tooltip="Remove property"
               tooltipOptions={{showDelay: 500}}
