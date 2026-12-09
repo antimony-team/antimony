@@ -1,4 +1,5 @@
 import {ErrorObject, SchemaObject, ValidateFunction} from 'ajv';
+import {cloneDeep, upperFirst} from 'lodash-es';
 import {parseDocument} from 'yaml';
 
 import {ContainerlabDefinition} from '@sb/lib/format/containerlab/containerlab-definition';
@@ -63,11 +64,49 @@ export class ContainerlabFormat extends TopologyFormat {
   }
 }
 
-// A pattern is named by the description of the definition it belongs to, a regular expression doesn't tell users much
+/**
+ * The containerlab schema as the YAML language service of the text editor gets
+ * it. The language service heads every hover with the closest title above the
+ * property, which is always the title of the schema, so the copy has none. Its
+ * patterns name their problems like the validation of the topology does.
+ */
+export function textEditorSchema<Schema extends object>(
+  schema: Schema,
+): Schema {
+  const copy = cloneDeep(schema) as SchemaObject;
+  delete copy.title;
+  namePatterns(copy, '#', copy);
+
+  return copy as Schema;
+}
+
+// The language service writes its problems as sentences
+function namePatterns(
+  subschema: SchemaObject,
+  path: string,
+  schema: SchemaObject,
+) {
+  if (typeof subschema.pattern === 'string') {
+    subschema.patternErrorMessage =
+      upperFirst(patternMessage(schema, `${path}/pattern`)) + '.';
+  }
+
+  for (const [key, value] of Object.entries(subschema)) {
+    if (value && typeof value === 'object') {
+      namePatterns(value, `${path}/${key}`, schema);
+    }
+  }
+}
+
 function errorMessage(error: ErrorObject, schema: SchemaObject): string {
   if (error.keyword !== 'pattern') return error.message ?? 'is invalid';
 
-  const definition = error.schemaPath.match(
+  return patternMessage(schema, error.schemaPath);
+}
+
+// A pattern is named by the description of the definition it belongs to, a regular expression doesn't tell users much
+function patternMessage(schema: SchemaObject, patternPath: string): string {
+  const definition = patternPath.match(
     /^#\/definitions\/([^/]+)\/pattern$/,
   )?.[1];
   const description = definition

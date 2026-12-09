@@ -28,6 +28,7 @@ import {
   FileChange,
   FileEditSource,
 } from '@sb/lib/editor/file-buffer';
+import {textEditorSchema} from '@sb/lib/format/containerlab/containerlab-format';
 import {
   useEditorTabStore,
   useSchemaStore,
@@ -417,10 +418,11 @@ const MonacoWrapper = observer(
 
       const yamlPlugin = configureMonacoYaml(monaco, {
         enableSchemaRequest: false,
+        hoverSchemaSource: false,
         schemas: [
           {
             fileMatch: [`**/*${CONTAINERLAB_SUFFIX}`],
-            schema: toJS(schemaStore.clabSchema),
+            schema: textEditorSchema(toJS(schemaStore.clabSchema)),
             // The schema comes from the server, Monaco only uses its URI as its name
             uri: 'https://containerlab.dev/clab.schema.json',
           },

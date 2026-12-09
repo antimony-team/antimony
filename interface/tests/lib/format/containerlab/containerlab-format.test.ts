@@ -2,7 +2,10 @@ import Ajv from 'ajv';
 import {describe, expect, it} from 'vitest';
 
 import {ContainerlabDefinition} from '@sb/lib/format/containerlab/containerlab-definition';
-import {ContainerlabFormat} from '@sb/lib/format/containerlab/containerlab-format';
+import {
+  ContainerlabFormat,
+  textEditorSchema,
+} from '@sb/lib/format/containerlab/containerlab-format';
 
 const validator = new Ajv({allErrors: true}).compile({
   type: 'object',
@@ -23,6 +26,22 @@ const validator = new Ajv({allErrors: true}).compile({
     },
   },
 });
+
+const patternedSchema = {
+  title: 'Containerlab topology definition file',
+  type: 'object',
+  properties: {
+    name: {type: 'string', pattern: '^[a-z]+$'},
+    address: {$ref: '#/definitions/ipv4-addr'},
+  },
+  definitions: {
+    'ipv4-addr': {
+      type: 'string',
+      description: 'IPv4 address',
+      pattern: '^[0-9.]+$',
+    },
+  },
+};
 
 describe('reading', () => {
   const format = new ContainerlabFormat(() => null);
@@ -79,20 +98,7 @@ describe('validation', () => {
 
   it('names a pattern by the description of its definition', () => {
     const patterned = new ContainerlabFormat(() =>
-      new Ajv().compile({
-        type: 'object',
-        properties: {
-          name: {type: 'string', pattern: '^[a-z]+$'},
-          address: {$ref: '#/definitions/ipv4-addr'},
-        },
-        definitions: {
-          'ipv4-addr': {
-            type: 'string',
-            description: 'IPv4 address',
-            pattern: '^[0-9.]+$',
-          },
-        },
-      }),
+      new Ajv().compile(patternedSchema),
     );
     const check = (source: string) => patterned.check(patterned.read(source)!);
 
@@ -148,5 +154,29 @@ describe('codec', () => {
   it('serializes a definition to its text as written', () => {
     const text = '# comment\nname: lab\n';
     expect(format.serialize(format.parse(text)!)).toBe(text);
+  });
+});
+
+describe('text editor schema', () => {
+  it('has no title', () => {
+    expect(textEditorSchema(patternedSchema)).not.toHaveProperty('title');
+  });
+
+  it('names the problems of patterns like the validation, as sentences', () => {
+    expect(textEditorSchema(patternedSchema)).toMatchObject({
+      properties: {
+        name: {patternErrorMessage: 'Must match the expected format.'},
+      },
+      definitions: {
+        'ipv4-addr': {patternErrorMessage: 'Must be a valid IPv4 address.'},
+      },
+    });
+  });
+
+  it('leaves the schema it copies as it is', () => {
+    const original = structuredClone(patternedSchema);
+    textEditorSchema(patternedSchema);
+
+    expect(patternedSchema).toEqual(original);
   });
 });
