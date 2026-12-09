@@ -1,12 +1,10 @@
 package schema
 
 import (
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
-	"os"
 	"strconv"
 	"strings"
 
@@ -16,7 +14,6 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/antimony-team/antimony/server/src/clabtypes"
-	"github.com/antimony-team/antimony/server/src/config"
 	"github.com/antimony-team/antimony/server/src/utils"
 )
 
@@ -29,12 +26,16 @@ type (
 	}
 )
 
-func CreateService(config *config.AntimonyConfig) *Service {
+// The schema of the graph annotations
+//
+//go:embed clab.annotations.schema.json
+var annotationsSchemaFile []byte
+
+func CreateService() *Service {
 	// The topology schema of the containerlab version that deploys the topologies
 	schema, schemaString := compileSchema(string(clabschemas.Topology()), "clab schema")
-	annotationsSchema, annotationsSchemaString := loadSchema(
-		config.Containerlab.AnnotationsSchemaUrl,
-		config.Containerlab.AnnotationsSchemaFallback,
+	annotationsSchema, annotationsSchemaString := compileSchema(
+		string(annotationsSchemaFile),
 		"clab annotations schema",
 	)
 
@@ -102,36 +103,6 @@ func (u *Service) ParseAnnotations(data string) (*any, error) {
 	return &obj, nil
 }
 
-func loadSchema(url string, fallback string, name string) (*jsonschema.Schema, *string) {
-	var schemaString string
-
-	if url == "" {
-		schemaString = readFallbackSchema(fallback, name)
-	} else if resp, err := http.Get(url); err != nil || resp.StatusCode != http.StatusOK { //nolint:noctx // We don't need to provide context here
-		if err == nil {
-			// An error page, e.g. a 404 or a rate limit, isn't a schema
-			_ = resp.Body.Close()
-		}
-		log.Warnf("Failed to download %s from remote resource. Falling back to local schema.", name)
-
-		// Try to use local fallback schema instead
-		schemaString = readFallbackSchema(fallback, name)
-	} else {
-		buf := new(strings.Builder)
-		_, err := io.Copy(buf, resp.Body)
-		_ = resp.Body.Close()
-
-		if err != nil {
-			log.Fatalf("Failed to parse remote %s. Exiting.", name)
-			return nil, nil
-		}
-
-		schemaString = buf.String()
-	}
-
-	return compileSchema(schemaString, name)
-}
-
 func compileSchema(schemaString string, name string) (*jsonschema.Schema, *string) {
 	compiler := jsonschema.NewCompiler()
 	if err := compiler.AddResource("schema.json", strings.NewReader(schemaString)); err != nil {
@@ -146,23 +117,6 @@ func compileSchema(schemaString string, name string) (*jsonschema.Schema, *strin
 	}
 
 	return jsonSchema, &schemaString
-}
-
-func readFallbackSchema(fallback string, name string) string {
-	var schema any
-
-	schemaData, err := os.ReadFile(fallback)
-	if err != nil {
-		log.Fatalf("Failed to read fallback %s. Exiting.", name)
-		return ""
-	}
-
-	if err := json.Unmarshal(schemaData, &schema); err != nil {
-		log.Fatalf("Failed to parse fallback %s. Exiting.", name)
-		return ""
-	}
-
-	return string(schemaData)
 }
 
 // causeAt returns the validation error or the first of its causes that failed at the given location, or nil.

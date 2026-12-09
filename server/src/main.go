@@ -140,7 +140,7 @@ func main() {
 	// Domain service layer components
 	var (
 		devicesService      = device.CreateService(antimonyConfig)
-		schemaService       = schema.CreateService(antimonyConfig)
+		schemaService       = schema.CreateService()
 		serverConfigService = serverconfig.CreateService(antimonyConfig)
 		userService         = user.CreateService(userRepository, authManager, antimonyConfig)
 		collectionService   = collection.CreateService(collectionRepository, userRepository)
@@ -179,6 +179,7 @@ func main() {
 		labRepository,
 		labService,
 		schemaService,
+		devicesService,
 		topologyService,
 		labEventBus,
 		deploymentProvider,
@@ -346,6 +347,7 @@ func createRuntime(
 	labRepo *lab.Repository,
 	labService *lab.Service,
 	schemaService *schema.Service,
+	deviceService *device.Service,
 	topologyService *topology.Service,
 	labEventBus *utils.EventBus[*lab.Lab],
 	deploymentProvider deployment.Provider,
@@ -354,6 +356,7 @@ func createRuntime(
 	instanceService := instance.CreateService(
 		config,
 		schemaService,
+		deviceService,
 		labRepo,
 		topologyService,
 		storageManager,
@@ -363,7 +366,9 @@ func createRuntime(
 		deploymentProvider,
 	)
 
-	shellService := shell.CreateService(config, labRepo, instanceService, socketManager, deploymentProvider)
+	shellService := shell.CreateService(
+		config, labRepo, instanceService, deviceService, socketManager, deploymentProvider,
+	)
 
 	// Wire instance service back to lab service through shared interface
 	labService.SetRuntimeService(instanceService)

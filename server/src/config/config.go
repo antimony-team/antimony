@@ -135,11 +135,7 @@ type FilesystemConfig struct {
 }
 
 type ClabConfig struct {
-	AnnotationsSchemaUrl      string `yaml:"annotationsSchemaUrl"`
-	AnnotationsSchemaFallback string `yaml:"annotationsSchemaFallback"`
-	DeviceConfig              string `yaml:"deviceConfig"`
-
-	// KindsConfig is the path to the node kind configuration file. See the shipped kinds.conf.yml for the
-	// supported fields. If the file is missing, all node kinds fall back to their defaults.
+	// KindsConfig is the path to the file that overrides the built-in settings of node kinds. See the shipped
+	// kinds.conf.yml for the supported fields. If the file is missing, all node kinds use their defaults.
 	KindsConfig string `yaml:"kindsConfig"`
 }

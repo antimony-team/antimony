@@ -1,10 +1,6 @@
 package schema
 
 import (
-	"net/http"
-	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/santhosh-tekuri/jsonschema/v5"
@@ -13,86 +9,19 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/antimony-team/antimony/server/src/clabtypes"
-	"github.com/antimony-team/antimony/server/src/config"
 	"github.com/antimony-team/antimony/server/src/utils"
 )
 
-const (
-	fallbackSchema = `{"type": "object", "required": ["source"]}`
-	remoteSchema   = `{"type": "object", "required": ["remote"]}`
-)
-
-// writeFallback writes a fallback schema into a temporary file and returns its path.
-func writeFallback(t *testing.T) string {
-	t.Helper()
-
-	path := filepath.Join(t.TempDir(), "schema.json")
-	require.NoError(t, os.WriteFile(path, []byte(fallbackSchema), 0o600))
-	return path
-}
-
-// requireSchema checks which of the two test schemas was loaded, by the field it requires.
-func requireSchema(t *testing.T, schema *jsonschema.Schema, schemaString *string, expected string) {
-	t.Helper()
-
-	require.NotNil(t, schema)
-	require.NotNil(t, schemaString)
-	assert.Equal(t, expected, *schemaString)
-
-	requiredField := "source"
-	if expected == remoteSchema {
-		requiredField = "remote"
-	}
-	require.NoError(t, schema.Validate(map[string]any{requiredField: 1}))
-	assert.Error(t, schema.Validate(map[string]any{}))
-}
-
 func TestCreateService_ServesTheSchemaOfThePinnedContainerlab(t *testing.T) {
-	service := CreateService(&config.AntimonyConfig{
-		Containerlab: config.ClabConfig{AnnotationsSchemaFallback: writeFallback(t)},
-	})
+	service := CreateService()
 
 	assert.JSONEq(t, string(clabschemas.Topology()), service.Get())
 }
 
-func TestLoadSchema_UsesTheFallbackWithoutAUrl(t *testing.T) {
-	schema, schemaString := loadSchema("", writeFallback(t), "test schema")
-	requireSchema(t, schema, schemaString, fallbackSchema)
-}
+func TestCreateService_ServesTheBuiltInAnnotationsSchema(t *testing.T) {
+	service := CreateService()
 
-func TestLoadSchema_DownloadsTheRemoteSchema(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(remoteSchema))
-	}))
-	defer server.Close()
-
-	schema, schemaString := loadSchema(server.URL, writeFallback(t), "test schema")
-	requireSchema(t, schema, schemaString, remoteSchema)
-}
-
-func TestLoadSchema_FallsBackIfTheRemoteIsUnreachable(t *testing.T) {
-	server := httptest.NewServer(http.NotFoundHandler())
-	url := server.URL
-	server.Close()
-
-	schema, schemaString := loadSchema(url, writeFallback(t), "test schema")
-	requireSchema(t, schema, schemaString, fallbackSchema)
-}
-
-// An error page used to be compiled as the schema, which failed and ended the server at startup.
-func TestLoadSchema_FallsBackIfTheRemoteAnswersWithAnError(t *testing.T) {
-	for _, status := range []int{http.StatusNotFound, http.StatusTooManyRequests, http.StatusInternalServerError} {
-		t.Run(http.StatusText(status), func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				w.WriteHeader(status)
-				_, _ = w.Write([]byte("<html>not a schema</html>"))
-			}))
-			defer server.Close()
-
-			schema, schemaString := loadSchema(server.URL, writeFallback(t), "test schema")
-			requireSchema(t, schema, schemaString, fallbackSchema)
-		})
-	}
+	assert.JSONEq(t, string(annotationsSchemaFile), service.GetAnnotations())
 }
 
 func TestPointerToPath(t *testing.T) {
@@ -177,13 +106,9 @@ func TestCauseAt(t *testing.T) {
 }
 
 func TestParseAnnotations(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "annotations.json")
-	require.NoError(
-		t,
-		os.WriteFile(path, []byte(`{"type": "object", "properties": {"nodes": {"type": "array"}}}`), 0o600),
+	schema, schemaString := compileSchema(
+		`{"type": "object", "properties": {"nodes": {"type": "array"}}}`, "annotations schema",
 	)
-
-	schema, schemaString := loadSchema("", path, "annotations schema")
 	service := &Service{annotationsSchema: schema, annotationsSchemaString: schemaString}
 
 	parsed, err := service.ParseAnnotations(`{"nodes": []}`)
@@ -262,9 +187,7 @@ func TestParse_ErrorsNameFieldsInsteadOfTypes(t *testing.T) {
 // A definition the schema accepts but the types don't can only come from a schema that is out of step with the
 // types, the client gets the plain error then.
 func TestParse_DefinitionsTheTypesRejectAreInvalid(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "schema.json")
-	require.NoError(t, os.WriteFile(path, []byte(`{}`), 0o600))
-	schema, schemaString := loadSchema("", path, "clab schema")
+	schema, schemaString := compileSchema(`{}`, "clab schema")
 	service := &Service{clabSchema: schema, schemaString: schemaString}
 
 	var definition clabtypes.TopologyDefinition

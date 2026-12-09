@@ -7,10 +7,6 @@ import {Result} from '@sb/types/result';
 
 const SRLINUX: DeviceInfo = {
   kind: 'nokia_srlinux',
-  kindAliases: ['srl'],
-  name: 'Nokia SR Linux',
-  images: [],
-  type: 'router',
   interfaces: [{pattern: 'e1-$', start: 1}],
 };
 
@@ -44,9 +40,8 @@ describe('DeviceStore', () => {
     store.dispose();
   });
 
-  it('returns the interfaces of a device by its kind and its aliases', () => {
+  it('returns the interfaces of a device by its kind', () => {
     expect(store.getInterfaceConfig('nokia_srlinux')).toEqual(SRLINUX);
-    expect(store.getInterfaceConfig('srl')).toEqual(SRLINUX);
   });
 
   it('names the interfaces of unknown devices eth1, eth2 and so on', () => {

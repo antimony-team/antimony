@@ -43,7 +43,6 @@ tasks:
     cmds:
       - task: swag
       - go build -o ../build/antimony-server .
-      - cp -r ../data/ ../build/
       - cp ../test/config.test.yml ../build/config.yml
       - cp ../test/config-c9s.test.yml ../build/config-c9s.yml
       - cp ../test/kinds.conf.yml ../build/kinds.conf.yml
@@ -88,7 +87,6 @@ tasks:
       - mkdir -p ./db
       - mkdir -p ./storage
       - mkdir -p ./run
-      - cp -r ../../data/ ./
       - cp ../../test/config-docker.test.yml ./config.yml
       - cp ../../test/kinds.conf.yml ./
       - DOCKER_HOST=unix:///var/run/docker.sock docker run
@@ -99,7 +97,6 @@ tasks:
         -v ./db/:/app/db/
         -v ./storage:/app/storage/
         -v ./run:/app/run/
-        -v ./data:/app/data/
         -v ./config.yml:/app/config.yml
         -v ./kinds.conf.yml:/app/kinds.conf.yml
         -v /var/run/docker.sock:/var/run/docker.sock

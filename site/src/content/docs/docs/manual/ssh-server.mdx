@@ -73,7 +73,7 @@ ssh -p 6969 <collection-name>/<lab-name>/<node-name>@antimony
 ssh -p 6969 -l "<collection-name>/<lab-name>/<node-name>" antimony
 ```
 
-Antimony opens the shell the same way as the [browser terminal](/docs/manual/lab-view/#terminals): it first logs in to the node over SSH on port 22, using the username and password from [`kinds.conf.yml`](/docs/deployment/configuration/#node-kinds-kindsconfyml). If that fails, for example on a plain Linux container without an SSH daemon, it falls back to `bash` or `sh` inside the container.
+Antimony opens the shell the same way as the [browser terminal](/docs/manual/lab-view/#terminals): it first logs in to the node over SSH on port 22, with containerlab's default login of the node's kind, or the one set in [`kinds.conf.yml`](/docs/deployment/configuration/#node-kinds-kindsconfyml). If that fails, for example on a plain Linux container without an SSH daemon, it falls back to `bash` or `sh` inside the container.
 
 The shell needs a terminal. OpenSSH requests one by itself when you run it from a terminal; only when its standard input isn't one, for example in a script, force it with `-tt`.
 

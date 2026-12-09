@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"path"
 	"slices"
 	"strings"
@@ -15,12 +14,12 @@ import (
 	"github.com/charmbracelet/log"
 	"github.com/samber/lo"
 	clab "github.com/srl-labs/containerlab/types"
-	"gopkg.in/yaml.v3"
 
 	"github.com/antimony-team/antimony/server/src/auth"
 	"github.com/antimony-team/antimony/server/src/clabtypes"
 	"github.com/antimony-team/antimony/server/src/config"
 	"github.com/antimony-team/antimony/server/src/deployment"
+	"github.com/antimony-team/antimony/server/src/domain/device"
 	"github.com/antimony-team/antimony/server/src/domain/lab"
 	"github.com/antimony-team/antimony/server/src/domain/schema"
 	"github.com/antimony-team/antimony/server/src/domain/statusmessage"
@@ -38,7 +37,7 @@ type Service struct {
 	instances      map[string]*Instance
 	instancesMutex sync.Mutex
 
-	nodeKindConfigs map[string]NodeKindConfig
+	deviceService *device.Service
 
 	monitor *Monitor
 
@@ -65,6 +64,7 @@ type Service struct {
 func CreateService(
 	config *config.AntimonyConfig,
 	schemaService *schema.Service,
+	deviceService *device.Service,
 	labRepo *lab.Repository,
 	topologyService *topology.Service,
 	storageManager *storage.Manager,
@@ -83,7 +83,7 @@ func CreateService(
 		schemaService:          schemaService,
 		topologyService:        topologyService,
 		monitor:                monitor,
-		nodeKindConfigs:        getNodeKindConfigs(config.Containerlab.KindsConfig),
+		deviceService:          deviceService,
 		instances:              make(map[string]*Instance),
 		instancesMutex:         sync.Mutex{},
 		storageManager:         storageManager,
@@ -1010,9 +1010,9 @@ func (s *Service) waitForNodeStarted(
 	nodeKind string,
 ) error {
 	probe := sshProbe
-	if kindConfig, ok := s.nodeKindConfigs[nodeKind]; ok && kindConfig.SSHNamespace != nil {
+	if namespace := s.deviceService.SSHNamespace(nodeKind); namespace != nil {
 		// Some kinds run their SSH server in a network namespace of their own (e.g., XRd)
-		probe = append([]string{"ip", "netns", "exec", *kindConfig.SSHNamespace}, sshProbe...)
+		probe = append([]string{"ip", "netns", "exec", *namespace}, sshProbe...)
 	}
 	probe = slices.Concat(sshProbeShell, probe)
 
@@ -1535,10 +1535,6 @@ func (s *Service) canAccessLab(labId string) socket.AccessCheck {
 	}
 }
 
-func (s *Service) GetNodeKindsConfig() map[string]NodeKindConfig {
-	return s.nodeKindConfigs
-}
-
 // GetInstanceNode returns a copy of the instance node with a given combination of identifiers.
 //
 // Possible identifiers:
@@ -1695,28 +1691,6 @@ func supportsLifecycle(topology *clab.Topology, nodeName, kind string) bool {
 		networkMode != "host" &&
 		!strings.HasPrefix(networkMode, "container:") &&
 		!topology.GetNodeAutoRemove(nodeName)
-}
-
-func getNodeKindConfigs(path string) map[string]NodeKindConfig {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		log.Infof("No kind config file was specified: %s", err)
-		return make(map[string]NodeKindConfig)
-	}
-
-	log.Info("Loaded container kinds config file.", "file", path)
-
-	var configs map[string]NodeKindConfig
-	if err := yaml.Unmarshal(data, &configs); err != nil {
-		log.Warnf("Failed to parse node kind config: %s", err)
-		return make(map[string]NodeKindConfig)
-	}
-
-	for kind, nodeConfig := range configs {
-		configs[kind] = nodeConfig
-	}
-
-	return configs
 }
 
 // getInstanceNode looks a node up by name under the instance's data lock.

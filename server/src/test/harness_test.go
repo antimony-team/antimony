@@ -4,7 +4,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"sync"
 	"testing"
@@ -50,12 +49,6 @@ import (
 
 // testDesktopToken is the SB_DESKTOP_TOKEN the harness exports unless WithDesktopToken overrides it.
 const testDesktopToken = "antimony-test-desktop-token"
-
-// defaultKindsConfig gives the tests the terminal credentials of nokia_srlinux.
-const defaultKindsConfig = `nokia_srlinux:
-  sshUsername: admin
-  sshPassword: NokiaSrl1!
-`
 
 // Harness is the full Antimony service graph wired against temporary, in-process infrastructure:
 // an in-memory SQLite database, a temp-dir storage manager and a DummyProvider in place of
@@ -269,7 +262,6 @@ func NewHarness(t *testing.T, options ...HarnessOption) *Harness {
 		shellLinesBacklog:   1000,
 		excludedInterfaces:  []string{"lo", "gway-*", "monit_in", "mgmt0*"},
 		topologyPolicy:      true,
-		kindsConfig:         defaultKindsConfig,
 		deploymentProvider:  config.DeploymentProviders.Containerlab,
 		captureEnabled:      true,
 		sshEnabled:          true,
@@ -336,11 +328,7 @@ func NewHarness(t *testing.T, options ...HarnessOption) *Harness {
 			Run:     filepath.Join(tempDir, "run"),
 		},
 		Containerlab: config.ClabConfig{
-			// Empty so the schema service skips the network fetch and uses the local fallback.
-			AnnotationsSchemaUrl:      "",
-			AnnotationsSchemaFallback: repoFile(t, "data/clab.annotations.schema.json"),
-			DeviceConfig:              repoFile(t, "data/device-config.json"),
-			KindsConfig:               kindsConfigPath,
+			KindsConfig: kindsConfigPath,
 		},
 	}
 
@@ -395,7 +383,7 @@ func NewHarness(t *testing.T, options ...HarnessOption) *Harness {
 
 	var (
 		deviceService       = device.CreateService(cfg)
-		schemaService       = schema.CreateService(cfg)
+		schemaService       = schema.CreateService()
 		serverConfigService = serverconfig.CreateService(cfg)
 		userService         = user.CreateService(userRepo, authManager, cfg)
 		collectionService   = collection.CreateService(collectionRepo, userRepo)
@@ -453,12 +441,12 @@ func NewHarness(t *testing.T, options ...HarnessOption) *Harness {
 
 	// The runtime services must come after seeding for the same reason.
 	h.InstanceService = instance.CreateService(
-		cfg, schemaService, labRepo, topologyService, storageManager,
+		cfg, schemaService, deviceService, labRepo, topologyService, storageManager,
 		socketManager, labEventBus, statusMessages, runtimeProvider,
 	)
 	t.Cleanup(h.InstanceService.Close)
 
-	h.ShellService = shell.CreateService(cfg, labRepo, h.InstanceService, socketManager, runtimeProvider)
+	h.ShellService = shell.CreateService(cfg, labRepo, h.InstanceService, deviceService, socketManager, runtimeProvider)
 	t.Cleanup(h.ShellService.Close)
 
 	labService.SetRuntimeService(h.InstanceService)
@@ -703,26 +691,4 @@ func (h *Harness) DestroyLab(labId string) {
 	instanceLab, err := h.LabRepo.GetByUuid(h.T.Context(), labId)
 	require.NoError(h.T, err)
 	require.NoError(h.T, h.InstanceService.DestroyLab(instanceLab))
-}
-
-/*
- * Misc helpers.
- */
-
-// repoFile resolves a path relative to the repository root, so tests do not depend on the working
-// directory the test binary happens to run in.
-func repoFile(t *testing.T, relative string) string {
-	t.Helper()
-
-	_, thisFile, _, ok := runtime.Caller(0)
-	require.True(t, ok, "failed to locate the test source file")
-
-	// <repo>/src/test/harness_test.go -> <repo>
-	repoRoot := filepath.Join(filepath.Dir(thisFile), "..", "..")
-
-	path := filepath.Join(repoRoot, relative)
-	_, err := os.Stat(path)
-	require.NoErrorf(t, err, "expected repository file %q to exist", relative)
-
-	return path
 }

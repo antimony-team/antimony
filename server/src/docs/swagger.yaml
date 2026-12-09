@@ -57,10 +57,6 @@ definitions:
     - stopping
   device.DeviceConfig:
     properties:
-      images:
-        items:
-          type: string
-        type: array
       interfaces:
         description: Interfaces name the same interfaces, new interfaces are named
           after the first one
@@ -68,14 +64,6 @@ definitions:
           $ref: '#/definitions/device.InterfacePattern'
         type: array
       kind:
-        type: string
-      kindAliases:
-        description: KindAliases are the other names containerlab accepts for the
-          kind, e.g. srl
-        items:
-          type: string
-        type: array
-      name:
         type: string
     type: object
   device.InterfacePattern:

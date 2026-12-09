@@ -9,7 +9,7 @@ The Antimony server reads its settings from three places:
 
 - a **YAML config file**, passed with `-config`
 - **environment variables** for secrets and credentials
-- **`kinds.conf.yml`** for per-kind node settings
+- **`kinds.conf.yml`** to override the settings of node kinds
 
 ## Config file
 
@@ -81,9 +81,6 @@ filesystem:
   run: ./run/
 
 containerlab:
-  annotationsSchemaUrl: ""
-  annotationsSchemaFallback: ./data/clab.annotations.schema.json
-  deviceConfig: ./data/device-config.json
   kindsConfig: ./kinds.conf.yml
 ```
 
@@ -207,10 +204,7 @@ The editor and the server validate topologies against the JSON schema of the con
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `annotationsSchemaUrl` | `""` | Where the server downloads the schema of the graph annotations from. Empty uses the fallback. |
-| `annotationsSchemaFallback` | `./data/clab.annotations.schema.json` | Local annotations schema. The Docker image ships this file. |
-| `deviceConfig` | `./data/device-config.json` | Device and kind information shown in the editor. The Docker image ships this file. |
-| `kindsConfig` | `./kinds.conf.yml` | Path to the [node kind settings](#node-kinds-kindsconfyml). If the file is missing, all kinds use the defaults. |
+| `kindsConfig` | `./kinds.conf.yml` | Path to the file that overrides the [node kind settings](#node-kinds-kindsconfyml). If the file is missing, all kinds use the defaults. |
 
 ## Environment variables
 
@@ -238,22 +232,23 @@ The server also loads a `.env` file from its working directory, if there is one.
 
 ## Node kinds: `kinds.conf.yml`
 
-Settings per containerlab node kind. The keys are kind names, such as `nokia_srlinux` or `linux`.
+Antimony knows the settings of every containerlab node kind: the terminal logins are containerlab's default credentials of the kind, and the server ships how the editor names the interfaces of each kind. `kinds.conf.yml` overrides them. The keys are kind names, such as `nokia_srlinux` or `linux`. A field you set replaces the built-in one, lists as a whole, and the other fields keep their defaults. You can also add kinds that aren't built in.
 
 | Field | Default | Description |
 | --- | --- | --- |
-| `sshUsername` | `admin` | Username Antimony uses to log in to the node when you open a terminal. |
-| `sshPassword` | none | Password for that login. Without one, Antimony tries the SSH keys in the server's `~/.ssh` directory. |
-| `sshNamespace` | none | Network namespace inside the node that its SSH server runs in. Antimony waits for that SSH server before it reports the node as ready. Only needed for images that don't run SSH in the container's own namespace, such as Cisco XRd. |
+| `sshUsername` | containerlab's default for the kind, else `admin` | Username Antimony uses to log in to the node when you open a terminal. |
+| `sshPassword` | containerlab's default for the kind | Password for that login. Without one, Antimony tries the SSH keys in the server's `~/.ssh` directory. |
+| `sshNamespace` | none, `vrf-default` for `cisco_xrd` | Network namespace inside the node that its SSH server runs in. Antimony waits for that SSH server before it reports the node as ready. Only needed for images that don't run SSH in the container's own namespace, such as Cisco XRd. |
+| `interfaces` | `eth1`, `eth2`, … unless the kind has its own names | How the editor names the interfaces of new links: a list of patterns, with `$` for the number and `start` for the number of the first data interface. The first pattern names new interfaces, the others are other names of the same interfaces. |
 
 ```yaml title="kinds.conf.yml"
 nokia_srlinux:
-  sshUsername: admin
-  sshPassword: NokiaSrl1!
-
-cisco_csr1000v:
-  sshUsername: admin
-  sshPassword: admin
+  sshPassword: MyPassword1!
+  interfaces:
+    - pattern: ethernet-1/$
+      start: 1
 ```
+
+Antimony never sends the logins to the browser.
 
 If the SSH login fails, for example on a container without an SSH daemon, the terminal falls back to a shell inside the container.

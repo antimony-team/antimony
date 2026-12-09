@@ -139,10 +139,7 @@ func defaultConfig() *AntimonyConfig {
 			Run:     "./run/",
 		},
 		Containerlab: ClabConfig{
-			AnnotationsSchemaUrl:      "",
-			AnnotationsSchemaFallback: "./data/clab.annotations.schema.json",
-			DeviceConfig:              "./data/device-config.json",
-			KindsConfig:               "./kinds.conf.yml",
+			KindsConfig: "./kinds.conf.yml",
 		},
 	}
 }

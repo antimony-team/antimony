@@ -1244,12 +1244,6 @@ const docTemplate = `{
         "device.DeviceConfig": {
             "type": "object",
             "properties": {
-                "images": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "interfaces": {
                     "description": "Interfaces name the same interfaces, new interfaces are named after the first one",
                     "type": "array",
@@ -1258,16 +1252,6 @@ const docTemplate = `{
                     }
                 },
                 "kind": {
-                    "type": "string"
-                },
-                "kindAliases": {
-                    "description": "KindAliases are the other names containerlab accepts for the kind, e.g. srl",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "name": {
                     "type": "string"
                 }
             }

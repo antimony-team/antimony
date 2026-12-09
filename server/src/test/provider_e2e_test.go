@@ -231,7 +231,7 @@ func TestProviderE2E_RunningLabsAreRestoredOnStartup(t *testing.T) {
 	// A second instance service on the same database stands in for a restarted server
 	sockets := socket.CreateManager(e.Auth)
 	restarted := instance.CreateService(
-		e.Config, e.SchemaService, e.LabRepo, e.TopologyService, e.Storage, sockets,
+		e.Config, e.SchemaService, e.DeviceService, e.LabRepo, e.TopologyService, e.Storage, sockets,
 		utils.CreateEventBus[*lab.Lab](),
 		socket.CreateOutputNamespace[statusmessage.Message](sockets, false, nil, false, nil, "status-messages"),
 		e.Runtime,

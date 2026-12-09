@@ -1,0 +1,346 @@
+# How the editor names new interfaces, per containerlab kind, and the namespace of kinds that run their SSH
+# server outside the container's own. Kinds not listed here name their interfaces eth1, eth2, … The terminal
+# logins come from containerlab. kinds.conf.yml overrides any of these per kind.
+#
+# The first pattern names new interfaces, with $ for the number; the others are other names of the same
+# interfaces. start is the number of the first data interface in a pattern.
+
+ale_vaos:
+  # Only 1/1/1 to 1/1/10; eth11 and eth12 are the ports 1/1/29A and 1/1/30A
+  interfaces:
+    - pattern: 1/1/$
+      start: 1
+    - pattern: eth$
+      start: 1
+
+arista_veos:
+  interfaces:
+    - pattern: Ethernet1/$
+      start: 1
+    - pattern: Et1/$
+      start: 1
+    - pattern: eth$
+      start: 1
+
+arrcus_arcos:
+  interfaces:
+    - pattern: swp$
+      start: 1
+
+aruba_aoscx:
+  interfaces:
+    - pattern: 1/1/$
+      start: 1
+    - pattern: eth$
+      start: 1
+
+ciena_saos:
+  interfaces:
+    - pattern: $
+      start: 1
+    - pattern: eth$
+      start: 1
+
+cisco_asav:
+  interfaces:
+    - pattern: Gi0/$
+      start: 0
+    - pattern: GigabitEthernet0/$
+      start: 0
+    - pattern: eth$
+      start: 1
+
+cisco_c8000:
+  interfaces:
+    - pattern: FH0_0_0_$
+      start: 0
+
+cisco_c8000v:
+  # Gi1 is the management interface, unless the node runs with network-mode none
+  interfaces:
+    - pattern: Gi$
+      start: 2
+    - pattern: GigabitEthernet$
+      start: 2
+    - pattern: eth$
+      start: 1
+
+cisco_cat9kv:
+  interfaces:
+    - pattern: Gi1/0/$
+      start: 1
+    - pattern: GigabitEthernet1/0/$
+      start: 1
+    - pattern: eth$
+      start: 1
+
+cisco_csr1000v:
+  interfaces:
+    - pattern: Gi$
+      start: 2
+    - pattern: GigabitEthernet$
+      start: 2
+    - pattern: eth$
+      start: 1
+
+cisco_ftdv:
+  interfaces:
+    - pattern: Gi0/$
+      start: 0
+    - pattern: GigabitEthernet0/$
+      start: 0
+    - pattern: eth$
+      start: 1
+
+cisco_iol:
+  # IOL has four ports per slot (e0/3 is followed by e1/0), which a pattern can't express
+  interfaces:
+    - pattern: eth$
+      start: 1
+    - pattern: Ethernet0/$
+      start: 1
+    - pattern: e0/$
+      start: 1
+
+cisco_n9kv:
+  interfaces:
+    - pattern: Ethernet1/$
+      start: 1
+    - pattern: Et1/$
+      start: 1
+    - pattern: eth$
+      start: 1
+
+cisco_vios:
+  interfaces:
+    - pattern: Gi$
+      start: 0
+    - pattern: GigabitEthernet$
+      start: 0
+    - pattern: eth$
+      start: 1
+
+cisco_xrd:
+  interfaces:
+    - pattern: Gi0-0-0-$
+      start: 0
+  # XRd runs its SSH server in this network namespace
+  sshNamespace: vrf-default
+
+cisco_xrd_vrouter:
+  # TenGigE with the default vmxnet3 NICs, GigabitEthernet with XRD_NIC_TYPE igb
+  interfaces:
+    - pattern: TenGigE0/0/0/$
+      start: 0
+    - pattern: Te0/0/0/$
+      start: 0
+    - pattern: TenGigabitEthernet0/0/0/$
+      start: 0
+    - pattern: GigabitEthernet0/0/0/$
+      start: 0
+    - pattern: Gi0/0/0/$
+      start: 0
+    - pattern: eth$
+      start: 1
+
+cisco_xrv:
+  interfaces:
+    - pattern: Gi0/0/0/$
+      start: 0
+    - pattern: GigabitEthernet0/0/0/$
+      start: 0
+    - pattern: eth$
+      start: 1
+
+cisco_xrv9k:
+  interfaces:
+    - pattern: Gi0/0/0/$
+      start: 0
+    - pattern: GigabitEthernet0/0/0/$
+      start: 0
+    - pattern: Te0/0/0/$
+      start: 0
+    - pattern: TenGigE0/0/0/$
+      start: 0
+    - pattern: TenGigabitEthernet0/0/0/$
+      start: 0
+    - pattern: eth$
+      start: 1
+
+dell_ftosv:
+  interfaces:
+    - pattern: ethernet1/1/$
+      start: 1
+    - pattern: 1/1/$
+      start: 1
+    - pattern: eth$
+      start: 1
+
+f5_bigip-ve:
+  interfaces:
+    - pattern: 1.$
+      start: 1
+    - pattern: eth$
+      start: 1
+
+fortinet_fortigate:
+  interfaces:
+    - pattern: port$
+      start: 2
+    - pattern: eth$
+      start: 1
+
+fortinet_fortiproxy:
+  interfaces:
+    - pattern: port$
+      start: 2
+    - pattern: eth$
+      start: 1
+
+freebsd:
+  interfaces:
+    - pattern: vtnet$
+      start: 1
+    - pattern: eth$
+      start: 1
+
+juniper_cjunosevolved:
+  # eth1 to eth3 are reserved
+  interfaces:
+    - pattern: et-0/0/$
+      start: 0
+    - pattern: eth$
+      start: 4
+
+juniper_vjunosevolved:
+  interfaces:
+    - pattern: et-0/0/$
+      start: 0
+    - pattern: xe-0/0/$
+      start: 0
+    - pattern: ge-0/0/$
+      start: 0
+    - pattern: eth$
+      start: 1
+
+juniper_vjunosrouter:
+  interfaces:
+    - pattern: ge-0/0/$
+      start: 0
+    - pattern: xe-0/0/$
+      start: 0
+    - pattern: et-0/0/$
+      start: 0
+    - pattern: eth$
+      start: 1
+
+juniper_vjunosswitch:
+  interfaces:
+    - pattern: ge-0/0/$
+      start: 0
+    - pattern: xe-0/0/$
+      start: 0
+    - pattern: et-0/0/$
+      start: 0
+    - pattern: eth$
+      start: 1
+
+juniper_vmx:
+  interfaces:
+    - pattern: ge-0/0/$
+      start: 0
+    - pattern: xe-0/0/$
+      start: 0
+    - pattern: et-0/0/$
+      start: 0
+    - pattern: eth$
+      start: 1
+
+juniper_vqfx:
+  interfaces:
+    - pattern: et-0/0/$
+      start: 0
+    - pattern: xe-0/0/$
+      start: 0
+    - pattern: ge-0/0/$
+      start: 0
+    - pattern: eth$
+      start: 1
+
+juniper_vsrx:
+  interfaces:
+    - pattern: ge-0/0/$
+      start: 0
+    - pattern: xe-0/0/$
+      start: 0
+    - pattern: et-0/0/$
+      start: 0
+    - pattern: eth$
+      start: 1
+
+mikrotik_chr:
+  interfaces:
+    - pattern: ether$
+      start: 2
+    - pattern: eth$
+      start: 1
+
+mikrotik_ros:
+  interfaces:
+    - pattern: ether$
+      start: 2
+    - pattern: eth$
+      start: 1
+
+nokia_srlinux:
+  interfaces:
+    - pattern: e1-$
+      start: 1
+    - pattern: ethernet-1/$
+      start: 1
+
+nokia_sros:
+  interfaces:
+    - pattern: 1/1/$
+      start: 1
+    - pattern: eth$
+      start: 1
+
+nokia_srsim:
+  interfaces:
+    - pattern: 1/1/c$/1
+      start: 1
+    - pattern: e1-1-c$-1
+      start: 1
+
+nvidia_cumulusvx:
+  interfaces:
+    - pattern: swp$
+      start: 1
+    - pattern: eth$
+      start: 1
+
+openbsd:
+  interfaces:
+    - pattern: vio$
+      start: 1
+    - pattern: eth$
+      start: 1
+
+ovs-bridge:
+  interfaces:
+    - pattern: ovsp$
+      start: 1
+
+paloalto_panos:
+  interfaces:
+    - pattern: Ethernet1/$
+      start: 1
+    - pattern: eth$
+      start: 1
+
+spirent_stc:
+  # Only port1 to port9
+  interfaces:
+    - pattern: port$
+      start: 1

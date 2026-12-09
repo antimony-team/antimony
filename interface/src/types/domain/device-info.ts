@@ -1,11 +1,6 @@
+// How the editor names the interfaces of a containerlab kind
 export type DeviceInfo = InterfaceConfig & {
   kind: string;
-
-  // Other names containerlab accepts for the kind, e.g. srl for nokia_srlinux
-  kindAliases?: string[];
-  name: string;
-  images: string[];
-  type: string;
 };
 
 /**

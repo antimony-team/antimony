@@ -16,13 +16,11 @@ import (
  * GET /devices
  */
 
-func TestGetDevices_ReturnsTheParsedDeviceConfig(t *testing.T) {
+func TestGetDevices_ReturnsTheBuiltInKinds(t *testing.T) {
 	h := NewHarness(t)
 
 	var devices []device.DeviceConfig
 	h.GET("/devices", h.Seed.Admin.Token).RequireOk(&devices)
-
-	require.NotEmpty(t, devices, "the shipped data/device-config.json must be loaded")
 
 	kinds := make([]string, 0, len(devices))
 	for _, item := range devices {
@@ -30,8 +28,8 @@ func TestGetDevices_ReturnsTheParsedDeviceConfig(t *testing.T) {
 	}
 
 	assert.Contains(t, kinds, "nokia_srlinux")
-	assert.Contains(t, kinds, "linux")
-	assert.Contains(t, kinds, "arista_ceos")
+	assert.Contains(t, kinds, "cisco_xrd")
+	assert.NotContains(t, kinds, "linux", "kinds that name their interfaces eth1, eth2, … aren't listed")
 }
 
 func TestGetDevices_CarriesTheInterfaceNamingRules(t *testing.T) {
@@ -40,21 +38,41 @@ func TestGetDevices_CarriesTheInterfaceNamingRules(t *testing.T) {
 	var devices []device.DeviceConfig
 	h.GET("/devices", h.Seed.Admin.Token).RequireOk(&devices)
 
-	var srlinux *device.DeviceConfig
-	for i := range devices {
-		if devices[i].Kind == "nokia_srlinux" {
-			srlinux = &devices[i]
-			break
-		}
-	}
-
-	require.NotNil(t, srlinux)
-	assert.Equal(t, "Nokia SR Linux", srlinux.Name)
 	assert.Equal(t, []device.InterfacePattern{
 		{Pattern: "e1-$", Start: 1},
 		{Pattern: "ethernet-1/$", Start: 1},
-	}, srlinux.Interfaces)
-	assert.Contains(t, srlinux.KindAliases, "srl")
+	}, findDevice(t, devices, "nokia_srlinux").Interfaces)
+}
+
+func TestGetDevices_KindsConfigOverridesTheBuiltInKinds(t *testing.T) {
+	h := NewHarness(t, WithKindsConfig(`
+nokia_srlinux:
+  interfaces:
+    - pattern: ethernet-1/$
+      start: 1
+my_kind:
+  interfaces:
+    - pattern: port$
+      start: 0
+`))
+
+	var devices []device.DeviceConfig
+	h.GET("/devices", h.Seed.Admin.Token).RequireOk(&devices)
+
+	assert.Equal(t, []device.InterfacePattern{{Pattern: "ethernet-1/$", Start: 1}},
+		findDevice(t, devices, "nokia_srlinux").Interfaces, "the list replaces the built-in one")
+	assert.Equal(t, []device.InterfacePattern{{Pattern: "port$", Start: 0}},
+		findDevice(t, devices, "my_kind").Interfaces, "a kind that isn't built in is added")
+}
+
+func TestGetDevices_NeverSendsTheLogins(t *testing.T) {
+	h := NewHarness(t, WithKindsConfig("nokia_srlinux:\n  sshUsername: operator\n  sshPassword: secret\n"))
+
+	body := h.GET("/devices", h.Seed.Admin.Token).RequireStatus(http.StatusOK).Body()
+
+	assert.NotContains(t, body, "operator")
+	assert.NotContains(t, body, "secret")
+	assert.NotContains(t, body, "NokiaSrl1!", "containerlab's default password")
 }
 
 func TestGetDevices_IsTheSameForEveryUser(t *testing.T) {
@@ -75,22 +93,18 @@ func TestGetDevices_RequiresAuthentication(t *testing.T) {
 	h.GET("/devices", "garbage").RequireError(498, 498)
 }
 
-// TestGetDevices_MissingConfigFileYieldsAnEmptyList checks the degraded path: a missing device
-// config is logged and the endpoint answers with an empty list rather than failing.
-func TestGetDevices_MissingConfigFileYieldsAnEmptyList(t *testing.T) {
-	h := NewHarness(t)
+// findDevice returns the device of a kind from the response of GET /devices
+func findDevice(t *testing.T, devices []device.DeviceConfig, kind string) device.DeviceConfig {
+	t.Helper()
 
-	// Rebuild just the device service against a path that does not exist.
-	service := device.CreateService(&config.AntimonyConfig{
-		Containerlab: config.ClabConfig{DeviceConfig: "/nonexistent/device-config.json"},
-	})
+	for _, item := range devices {
+		if item.Kind == kind {
+			return item
+		}
+	}
 
-	assert.Empty(t, service.Get())
-
-	// The real endpoint is unaffected.
-	var devices []device.DeviceConfig
-	h.GET("/devices", h.Seed.Admin.Token).RequireOk(&devices)
-	assert.NotEmpty(t, devices)
+	require.Failf(t, "missing device", "no device of the kind %s", kind)
+	return device.DeviceConfig{}
 }
 
 /*

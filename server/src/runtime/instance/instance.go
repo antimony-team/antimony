@@ -152,13 +152,6 @@ var InstanceStates = struct {
 	Inactive:  inactive,
 }
 
-type NodeKindConfig struct {
-	SSHUsername *string `yaml:"sshUsername"`
-	SSHPassword *string `yaml:"sshPassword"`
-	// SSHNamespace is the network namespace in the node that its SSH server runs in, if it's not the node's own
-	SSHNamespace *string `yaml:"sshNamespace"`
-}
-
 type instanceUpdate struct {
 	LabId *string `json:"labId"`
 }
