@@ -397,6 +397,10 @@ definitions:
         type: string
       topologyId:
         type: string
+      topologyName:
+        type: string
+      topologyType:
+        $ref: '#/definitions/topology.Type'
     type: object
   transport.TopologyOut:
     properties:

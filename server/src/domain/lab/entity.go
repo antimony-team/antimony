@@ -38,16 +38,21 @@ type Lab struct {
 	MgmtIPv4 *string `gorm:"column:mgmt_ipv4;index:idx_labs_mgmt_ipv4,unique,where:deleted_at IS NULL"`
 	MgmtIPv6 *string `gorm:"column:mgmt_ipv6;index:idx_labs_mgmt_ipv6,unique,where:deleted_at IS NULL"`
 
+	// TopologyName is the name of the lab's topology that the user has picked.
+	// Note: This is not necessarily the same as the name in TopologyDefinition, as the provider might change the
+	// name there to keep topologies unique.
+	TopologyName string `gorm:"not null"`
+
 	// TopologyType is the type of the topology the lab was created from, which decides how the lab is deployed.
 	TopologyType topology.Type `gorm:"not null"`
 
 	// TopologyDefinition is the topology definition YAML of the lab. It is the topology's definition at the time the
 	// lab was created.
-	TopologyDefinition *string
+	TopologyDefinition string `gorm:"not null"`
 
 	// TopologyAnnotations is the topology annotations JSON of the lab. It is the topology's annotations at the time the
 	// lab was created.
-	TopologyAnnotations *string
+	TopologyAnnotations string `gorm:"not null"`
 }
 
 // BeforeSave stores the lab's times in UTC. SQLite keeps times as text in their offset and compares them as text,

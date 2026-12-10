@@ -1696,6 +1696,12 @@ const docTemplate = `{
                 },
                 "topologyId": {
                     "type": "string"
+                },
+                "topologyName": {
+                    "type": "string"
+                },
+                "topologyType": {
+                    "$ref": "#/definitions/topology.Type"
                 }
             }
         },

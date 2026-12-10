@@ -34,6 +34,7 @@ type (
 
 		// CreateNetlabTopology runs netlab create for a lab of a netlab topology and returns the containerlab topology
 		// netlab generated, which the lab deploys.
+
 		CreateNetlabTopology(
 			ctx context.Context,
 			lab *Lab,
@@ -215,9 +216,10 @@ func (s *Service) Create(ctx context.Context, req LabIn, authUser auth.Authentic
 		Creator:             *creator,
 		Topology:            *labTopology,
 		Collection:          labTopology.Collection,
+		TopologyName:        labTopology.Name,
 		TopologyType:        labTopology.Type,
-		TopologyDefinition:  &topologyDefinitionString,
-		TopologyAnnotations: &topologyAnnotationsString,
+		TopologyDefinition:  topologyDefinitionString,
+		TopologyAnnotations: topologyAnnotationsString,
 		InstanceName:        generateInstanceName(),
 	}
 

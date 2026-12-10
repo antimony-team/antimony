@@ -40,6 +40,7 @@ export type TopologyOut = Required<TopologyIn> & {
 export type Topology = {
   id: uuid4;
   collectionId: uuid4;
+  type: TopologyType;
   creator: User;
   syncUrl: string;
   bindFiles: BindFile[];
@@ -55,6 +56,11 @@ export type RunTopology = {
   definition: TopologyDefinition;
   annotations: TopologyAnnotations;
 };
+
+export enum TopologyType {
+  Containerlab = 'containerlab',
+  Netlab = 'netlab',
+}
 
 /**
  * The annotations of a topology, which hold the layout of its graph.

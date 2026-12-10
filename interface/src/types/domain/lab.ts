@@ -1,4 +1,4 @@
-import {RunTopology} from '@sb/types/domain/topology';
+import {RunTopology, TopologyType} from '@sb/types/domain/topology';
 import {User} from '@sb/types/domain/user';
 import {uuid4} from '@sb/types/types';
 
@@ -14,6 +14,8 @@ export type LabOut = LabIn & {
   creator: User;
   collectionId: uuid4;
 
+  topologyName: string;
+  topologyType: TopologyType;
   topologyDefinition: string;
   topologyAnnotations: string;
 
