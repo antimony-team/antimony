@@ -148,6 +148,10 @@ These limits apply to terminals opened in the browser. They don't apply to shell
 
 PostgreSQL is used by default. Start the server with `-sqlite` to use a SQLite file instead.
 
+<Aside type="caution" title="Switching databases deletes topology files">
+	The database knows which topologies exist, and the [storage directory](#filesystem) holds their files. At startup, the server deletes every topology directory in storage that doesn't belong to a topology in the database. If you switch between PostgreSQL and SQLite, or to a new database, and keep the same storage directory, the files of all topologies the new database doesn't have are deleted. Give each database its own `filesystem.storage`.
+</Aside>
+
 | Key | Default | Description |
 | --- | --- | --- |
 | `host` | `127.0.0.1` | PostgreSQL host. |

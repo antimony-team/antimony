@@ -2,9 +2,11 @@ package test
 
 import (
 	"net/http"
+	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -724,6 +726,35 @@ func TestDeleteTopology_DeletesItsFiles(t *testing.T) {
 	storagePath := h.Config.FileSystem.Storage
 	assert.NoDirExists(t, filepath.Join(storagePath, TopologyAdminID))
 	assert.DirExists(t, filepath.Join(storagePath, TopologyMemberID), "the other topologies keep their files")
+}
+
+func TestDeleteOrphanedFiles_DeletesTheFilesWithoutATopology(t *testing.T) {
+	h := NewHarness(t)
+	storagePath := h.Config.FileSystem.Storage
+
+	keptId := uuid.NewString()
+	h.createTopology(
+		keptId, renameTopologyDefinition(AdminTopologyDefinition, "kept"), EmptyTopologyAnnotations,
+		h.Seed.PublicBoth, h.Seed.Admin,
+	)
+
+	deletedId := uuid.NewString()
+	deleted := h.createTopology(
+		deletedId, renameTopologyDefinition(AdminTopologyDefinition, "deleted"), EmptyTopologyAnnotations,
+		h.Seed.PublicBoth, h.Seed.Admin,
+	)
+	require.NoError(t, h.TopologyRepo.Delete(t.Context(), &deleted))
+
+	orphanId := uuid.NewString()
+	require.NoError(t, os.MkdirAll(filepath.Join(storagePath, orphanId), 0o750))
+	require.NoError(t, os.MkdirAll(filepath.Join(storagePath, "notes"), 0o750))
+
+	h.TopologyService.DeleteOrphanedFiles(t.Context())
+
+	assert.DirExists(t, filepath.Join(storagePath, keptId))
+	assert.NoDirExists(t, filepath.Join(storagePath, deletedId), "the files of a deleted topology must be deleted")
+	assert.NoDirExists(t, filepath.Join(storagePath, orphanId), "files without any topology must be deleted")
+	assert.DirExists(t, filepath.Join(storagePath, "notes"), "only directories named like a topology's ID are deleted")
 }
 
 func TestDeleteTopology_RequiresAuthentication(t *testing.T) {

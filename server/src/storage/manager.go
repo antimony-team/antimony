@@ -167,6 +167,22 @@ func (m *Manager) DeleteBindFile(topologyId string, filePath string) error {
 	return m.delete(absolutePath)
 }
 
+func (m *Manager) GetTopologyDirectories() ([]string, error) {
+	entries, err := os.ReadDir(m.storagePath)
+	if err != nil {
+		return nil, err
+	}
+
+	directories := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() {
+			directories = append(directories, entry.Name())
+		}
+	}
+
+	return directories, nil
+}
+
 // DeleteTopology deletes a topology's directory with all of its files.
 func (m *Manager) DeleteTopology(topologyId string) error {
 	return m.delete(filepath.Join(m.storagePath, topologyId))

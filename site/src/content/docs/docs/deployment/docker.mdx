@@ -140,7 +140,7 @@ Put a reverse proxy that handles HTTPS in front of Antimony, for example Caddy, 
 <details>
 <summary>**SQLite instead of PostgreSQL**</summary>
 
-For small installations, start the server with `-sqlite`, and remove the `database` service and the server's `depends_on: database`:
+For small installations, start the server with `-sqlite`, and remove the `database` service and the server's `depends_on: database`. Switching an existing installation deletes the files of its topologies at the next start, unless the SQLite database gets its own storage directory, see [Configuration](/docs/deployment/configuration/#database).
 
 ```yaml title="docker-compose.yml"
 services:

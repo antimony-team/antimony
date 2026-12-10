@@ -462,6 +462,36 @@ func (s *Service) DeleteBindFile(
 	return s.repo.DeleteBindFile(ctx, bindFile)
 }
 
+// DeleteOrphanedFiles deletes the directories in storage that don't belong to a topology, such as the ones of topologies
+// deleted from the database directly. Only directories named like a topology's ID are deleted, so a storage path that
+// has other directories in it keeps them.
+func (s *Service) DeleteOrphanedFiles(ctx context.Context) {
+	topologies, err := s.repo.GetAll(ctx)
+	if err != nil {
+		return
+	}
+
+	directories, err := s.storageManager.GetTopologyDirectories()
+	if err != nil {
+		log.Errorf("Failed to list the topology directories in storage: %s", err.Error())
+		return
+	}
+
+	topologyIds := make(map[string]bool, len(topologies))
+	for _, topology := range topologies {
+		topologyIds[topology.UUID] = true
+	}
+
+	for _, directory := range directories {
+		if topologyIds[directory] || !utils.IsUuid(directory) {
+			continue
+		}
+
+		log.Info("Topology files without a topology found. Deleting.", "dir", directory)
+		s.deleteTopologyFiles(directory)
+	}
+}
+
 func (s *Service) saveTopology(topologyId string, topologyType Type, definition *string, annotations *string) error {
 	definitionFile := topologyType.DefinitionFileName()
 	if err := s.storageManager.WriteTopology(topologyId, definitionFile, definition, annotations); err != nil {
