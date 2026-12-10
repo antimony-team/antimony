@@ -70,8 +70,6 @@ func TestLoad_KeepsDefaultsForAbsentKeys(t *testing.T) {
 	assert.Equal(t, uint(9999), loaded.Server.Port)
 	assert.Equal(t, "127.0.0.1", loaded.Server.Host, "an unset sibling key keeps its default")
 	assert.Equal(t, "./kinds.conf.yml", loaded.Containerlab.KindsConfig)
-	assert.Empty(t, loaded.Containerlab.AnnotationsSchemaUrl)
-	assert.Equal(t, "./data/clab.annotations.schema.json", loaded.Containerlab.AnnotationsSchemaFallback)
 	assert.Equal(t, 1000, loaded.Streaming.ClabLogBacklog)
 	assert.Equal(t, 20, loaded.Shell.UserLimit)
 	assert.Equal(t, "./storage/", loaded.FileSystem.Storage)
@@ -85,6 +83,17 @@ func TestLoad_ReadsTheKindsConfigPath(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "/etc/antimony/kinds.yml", loaded.Containerlab.KindsConfig)
+}
+
+func TestLoad_IgnoresRemovedKeys(t *testing.T) {
+	// Config files of earlier versions still set the paths of the files that are now built in
+	path := writeConfig(t, "containerlab:\n  deviceConfig: ./data/device-config.json\n"+
+		"  annotationsSchemaFallback: ./data/clab.annotations.schema.json\n  kindsConfig: ./kinds.yml\n")
+
+	loaded, err := Load(path)
+	require.NoError(t, err)
+
+	assert.Equal(t, "./kinds.yml", loaded.Containerlab.KindsConfig)
 }
 
 func TestLoad_InvalidYamlIsAnError(t *testing.T) {

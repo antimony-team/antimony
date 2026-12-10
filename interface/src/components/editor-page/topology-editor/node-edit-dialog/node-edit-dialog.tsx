@@ -3,7 +3,6 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import objectPath from 'object-path';
 
 import {Accordion, AccordionTab} from 'primereact/accordion';
-import {Image} from 'primereact/image';
 import {OverlayPanel} from 'primereact/overlaypanel';
 
 import SBDialog from '@sb/components/common/sb-dialog/sb-dialog';
@@ -31,6 +30,37 @@ import NodePropertyTable from './node-property-table/node-property-table';
 
 import './node-edit-dialog.sass';
 
+// The objects of a node that are edited like its properties, in the list under the connections
+const settingSections = [
+  {
+    header: 'Environment variables',
+    objectKey: 'env',
+    schemaKey: 'node-config.env',
+    keyHeader: 'Key',
+    addText: 'Add variable',
+    isKeyEditable: true,
+  },
+  {
+    header: 'Certificates',
+    objectKey: 'certificate',
+    schemaKey: 'certificate-config',
+  },
+  {
+    header: 'Healthcheck',
+    objectKey: 'healthcheck',
+    schemaKey: 'healthcheck-config',
+  },
+  {header: 'DNS configuration', objectKey: 'dns', schemaKey: 'dns-config'},
+  {
+    header: 'Labels',
+    objectKey: 'labels',
+    schemaKey: 'node-config.labels',
+    keyHeader: 'Label',
+    addText: 'Add label',
+    isKeyEditable: true,
+  },
+];
+
 interface NodeEditDialogProps {
   // The graph of the open topology, it applies the changes of the node
   graph: GraphModel | null;
@@ -55,9 +85,12 @@ const NodeEditDialog = (props: NodeEditDialogProps) => {
   const kindDropdownRef = useRef<SBDropdownRef>(null);
   const iconSelectorOverlay = useRef<OverlayPanel>(null);
   const iconSelectorReturnFocus = useReturnFocus();
-  const iconSelectorAnchor = useRef<HTMLDivElement>(null);
+  const iconSelectorAnchor = useRef<HTMLButtonElement>(null);
 
   const [nodeIcon, setNodeIcon] = useState<string>('');
+  const [sectionSizes, setSectionSizes] = useState<Map<string, number>>(
+    new Map(),
+  );
 
   const topologyStore = useTopologyStore();
   const schemaStore = useSchemaStore();
@@ -113,6 +146,16 @@ const NodeEditDialog = (props: NodeEditDialogProps) => {
     const node = nodeEditor.getNode();
     setNodeKind((node?.own(['kind']) as string | undefined) ?? null);
     setInheritedKind((node?.inherited(['kind']) as string | undefined) ?? null);
+
+    setSectionSizes(
+      new Map(
+        settingSections.map(section => [
+          section.objectKey,
+          nodeEditor.getObjectProperties(section.objectKey, section.schemaKey)
+            .length,
+        ]),
+      ),
+    );
   }, [nodeEditor]);
 
   useEffect(() => {
@@ -212,25 +255,20 @@ const NodeEditDialog = (props: NodeEditDialogProps) => {
       onShow={onShow}
     >
       <If condition={nodeEditor !== null}>
-        <div className="flex flex-row gap-3">
-          <div
-            className="sb-node-edit-dialog-icon-container"
+        <div className="sb-node-edit-dialog-identity">
+          <button
+            type="button"
+            className="sb-node-edit-dialog-icon"
             ref={iconSelectorAnchor}
-            role="button"
-            tabIndex={0}
             aria-label="Change icon"
             onClick={onOpenIconSelector}
-            onKeyDown={e => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                onOpenIconSelector(e);
-              }
-            }}
           >
-            <Image src={nodeIcon} alt="" />
-          </div>
-
-          <div className="flex flex-column gap-2 flex-grow-1">
+            <img src={nodeIcon} alt="" />
+            <span className="sb-node-edit-dialog-icon-badge" aria-hidden="true">
+              <i className="pi pi-pencil" />
+            </span>
+          </button>
+          <div className="sb-node-edit-dialog-field">
             <SBInput
               id="sb-node-name"
               ref={nameFieldRef}
@@ -238,105 +276,84 @@ const NodeEditDialog = (props: NodeEditDialogProps) => {
               defaultValue={props.editingNode}
               placeholder="e.g. Arista cEOS"
               onValueSubmit={nodeEditor!.onUpdateName}
+              inlineError={true}
             />
+          </div>
+          <div className="sb-node-edit-dialog-field">
+            <div className="sb-node-edit-dialog-label">
+              <label className="sb-dropdown-label" htmlFor="node-editor-kind">
+                Kind
+              </label>
+              <If condition={!nodeKind && inheritedKind}>
+                <span className="sb-property-chip sb-property-chip-inherited">
+                  Inherited
+                </span>
+              </If>
+            </div>
             <SBDropdown
               id="node-editor-kind"
               ref={kindDropdownRef}
-              label="Kind"
+              className="sb-node-edit-dialog-kind"
+              panelClassName="sb-node-edit-dialog-kind-panel"
               hasFilter={true}
+              filterPlaceholder="Search kinds"
               value={nodeKind}
               options={kindList}
-              icon="pi-cog"
-              useItemTemplate={true}
-              useSelectTemplate={true}
               optionLabel="value"
-              placeholder={
-                inheritedKind ? `${inheritedKind} (inherited)` : 'Select a kind'
-              }
+              placeholder={inheritedKind ?? 'Select a kind'}
+              inlineError={true}
               onValueSubmit={value =>
                 nodeEditor!.updatePropertyValue('kind', '', value)
               }
             />
           </div>
         </div>
-        <div
-          className="sb-node-edit-dialog-header"
-          role="heading"
-          aria-level={2}
-        >
-          Node properties
-        </div>
         <NodePropertyTable
+          title="Properties"
+          emptyText="No properties."
           nodeEditor={nodeEditor!}
           objectKey=""
           schemaKey="node-config"
         />
-        <div
-          className="sb-node-edit-dialog-header"
-          role="heading"
-          aria-level={2}
-        >
-          Connections
-        </div>
         <NodeConnectionTable nodeEditor={nodeEditor!} />
-        <Accordion multiple>
-          <AccordionTab header="Environment variables">
-            <NodePropertyTable
-              keyHeader="Key"
-              hideType={true}
-              isKeyEditable={true}
-              addText="Add variable"
-              nodeEditor={nodeEditor!}
-              objectKey="env"
-              schemaKey="node-config.env"
-            />
-          </AccordionTab>
-          <AccordionTab header="Certificates">
-            <NodePropertyTable
-              isKeyEditable={true}
-              nodeEditor={nodeEditor!}
-              objectKey="certificate"
-              schemaKey="certificate-config"
-            />
-          </AccordionTab>
-          <AccordionTab header="Healthcheck">
-            <NodePropertyTable
-              isKeyEditable={true}
-              nodeEditor={nodeEditor!}
-              objectKey="healthcheck"
-              schemaKey="healthcheck-config"
-            />
-          </AccordionTab>
-          <AccordionTab header="DNS Configuration">
-            <NodePropertyTable
-              isKeyEditable={true}
-              nodeEditor={nodeEditor!}
-              objectKey="dns"
-              schemaKey="dns-config"
-            />
-          </AccordionTab>
-          <AccordionTab header="Labels">
-            <NodePropertyTable
-              keyHeader="Label"
-              valueHeader="Value"
-              addText="Add label"
-              hideType={true}
-              isKeyEditable={true}
-              nodeEditor={nodeEditor!}
-              objectKey="labels"
-              schemaKey="node-config.labels"
-            />
-          </AccordionTab>
-        </Accordion>
+        <div className="sb-property-section">
+          <div className="sb-node-edit-dialog-section-header">
+            <h2>More settings</h2>
+          </div>
+          <Accordion multiple className="sb-node-edit-dialog-settings">
+            {settingSections.map(section => (
+              <AccordionTab
+                key={section.objectKey}
+                header={
+                  <>
+                    <span>{section.header}</span>
+                    <span className="sb-node-edit-dialog-section-count">
+                      {sectionSizes.get(section.objectKey) || 'none'}
+                    </span>
+                  </>
+                }
+              >
+                <NodePropertyTable
+                  keyHeader={section.keyHeader}
+                  addText={section.addText}
+                  isKeyEditable={section.isKeyEditable}
+                  nodeEditor={nodeEditor!}
+                  objectKey={section.objectKey}
+                  schemaKey={section.schemaKey}
+                />
+              </AccordionTab>
+            ))}
+          </Accordion>
+        </div>
       </If>
       <OverlayPanel
         ref={iconSelectorOverlay}
-        className="sb-icon-selector-panel"
+        className="sb-node-edit-dialog-popover sb-icon-selector-panel"
         onShow={() => {
           iconSelectorReturnFocus.onShow();
           iconSelectorOverlay.current
             ?.getElement()
-            ?.querySelector<HTMLElement>('[tabindex="0"]')
+            ?.querySelector<HTMLElement>('[aria-pressed="true"], button')
             ?.focus();
         }}
         onHide={() =>
@@ -346,22 +363,17 @@ const NodeEditDialog = (props: NodeEditDialogProps) => {
         }
       >
         <div className="sb-icon-selector-container">
-          {deviceStore.getAllIcons().map(([icon, path], index) => (
-            <div
-              key={index}
+          {deviceStore.getAllIcons().map(([icon, path]) => (
+            <button
+              key={icon}
+              type="button"
               className="sb-icon-selector-entry"
-              role="button"
-              tabIndex={0}
-              onKeyDown={e => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  onSelectIcon(icon);
-                }
-              }}
+              aria-pressed={nodeIcon.endsWith(`/${icon}.svg`)}
+              onClick={() => onSelectIcon(icon)}
             >
-              <Image src={path} alt="" onClick={() => onSelectIcon(icon)} />
+              <img src={path} alt="" />
               <span>{icon}</span>
-            </div>
+            </button>
           ))}
         </div>
       </OverlayPanel>

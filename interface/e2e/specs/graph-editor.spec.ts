@@ -1,4 +1,4 @@
-import {Annotations} from '../fixtures/api';
+import {Annotations, topologyDefinition} from '../fixtures/api';
 import {expect, test, Topology} from '../fixtures/test';
 import {
   graphEdges,
@@ -115,6 +115,157 @@ test.describe('nodes and links', () => {
 
     const dialog = new Dialog(page, 'Edit node');
     await expect(dialog.field('Name')).toHaveValue('host1');
+  });
+
+  test('a property is added to a node from the list', async ({
+    page,
+    api,
+    createTopology,
+  }) => {
+    const topology = await createTopology();
+    const {editor, graph} = await openGraph(page, topology);
+    await graph.clickNode('host1', {clickCount: 2});
+    const dialog = new Dialog(page, 'Edit node');
+
+    await dialog.button('Add property').click();
+    await page.getByLabel('Search properties').fill('startup-delay');
+    await page.getByRole('button', {name: /^startup-delay/}).click();
+    await dialog.fill('startup-delay', '5');
+    await dialog.submit('Save');
+
+    await editor.editor.save.click();
+    await expect
+      .poll(async () => (await api.getTopology(topology.id)).definition)
+      .toMatch(/startup-delay: 5/);
+  });
+
+  test('a property is only written once it has a value', async ({
+    page,
+    api,
+    createTopology,
+  }) => {
+    const topology = await createTopology();
+    const {editor, graph} = await openGraph(page, topology);
+    await graph.clickNode('host1', {clickCount: 2});
+    const dialog = new Dialog(page, 'Edit node');
+    const addHostname = async () => {
+      await dialog.button('Add property').click();
+      await page.getByLabel('Search properties').fill('hostname');
+      await page.getByLabel('Search properties').press('Enter');
+    };
+
+    await addHostname();
+    await dialog.field('hostname').press('Escape');
+    await expect(dialog.field('hostname')).toBeHidden();
+
+    await addHostname();
+    await dialog.fill('hostname', 'core1');
+    await dialog.submit('Save');
+
+    await editor.editor.save.click();
+    await expect
+      .poll(async () => (await api.getTopology(topology.id)).definition)
+      .toMatch(/hostname: core1/);
+  });
+
+  test('an environment variable is added and a name that is set is refused', async ({
+    page,
+    api,
+    createTopology,
+  }) => {
+    const topology = await createTopology();
+    const {editor, graph} = await openGraph(page, topology);
+    await graph.clickNode('host1', {clickCount: 2});
+    const dialog = new Dialog(page, 'Edit node');
+    await dialog.root.getByText('Environment variables').click();
+
+    await dialog.button('Add variable').click();
+    await dialog.field('Name of the new entry').fill('ROUTER_ID');
+    await dialog.field('Name of the new entry').press('Enter');
+    await dialog.field('Value of the new entry').fill('10.0.0.1');
+    await dialog.field('Value of the new entry').press('Enter');
+
+    await dialog.button('Add variable').click();
+    await dialog.field('Name of the new entry').fill('ROUTER_ID');
+    await dialog.field('Name of the new entry').press('Enter');
+    await expect(dialog.validationError()).toHaveText(
+      'ROUTER_ID is already set',
+    );
+    await dialog.field('Name of the new entry').press('Escape');
+    await expect(dialog.field('Name of the new entry')).toBeHidden();
+
+    await dialog.submit('Save');
+    await editor.editor.save.click();
+    await expect
+      .poll(async () => (await api.getTopology(topology.id)).definition)
+      .toMatch(/env:\s*\n\s*ROUTER_ID: 10\.0\.0\.1/);
+  });
+
+  test('entries are added to a list and a duplicate is refused', async ({
+    page,
+    api,
+    createTopology,
+  }) => {
+    const topology = await createTopology();
+    const {editor, graph} = await openGraph(page, topology);
+    await graph.clickNode('host1', {clickCount: 2});
+    const dialog = new Dialog(page, 'Edit node');
+    await dialog.button('Add property').click();
+    await page.getByLabel('Search properties').fill('binds');
+    await page.getByLabel('Search properties').press('Enter');
+    const binds = dialog.root.getByRole('group', {name: 'binds'});
+
+    await binds.getByLabel('Entry 1').fill('/tmp/a:/a');
+    await binds.getByLabel('Entry 1').press('Enter');
+    await binds.getByRole('button', {name: 'Add entry'}).click();
+    await binds.getByLabel('New entry').fill('/tmp/b:/b');
+    await binds.getByLabel('New entry').press('Enter');
+    await binds.getByLabel('New entry').fill('/tmp/a:/a');
+    await binds.getByLabel('New entry').press('Enter');
+    await expect(dialog.validationError()).toHaveText(
+      '/tmp/a:/a is already in the list',
+    );
+    await binds.getByLabel('New entry').press('Escape');
+    await binds.getByRole('button', {name: 'Remove /tmp/b:/b'}).click();
+
+    await dialog.submit('Save');
+    await editor.editor.save.click();
+    await expect
+      .poll(async () => (await api.getTopology(topology.id)).definition)
+      .toMatch(/binds:\s*\n\s*- \/tmp\/a:\/a\s*\n(?!\s*- )/);
+  });
+
+  test('a list is reset to the entries it inherits', async ({
+    page,
+    api,
+    createTopology,
+  }) => {
+    const topology = await createTopology({
+      definition: name =>
+        topologyDefinition(name, ['host1', 'host2']).replace(
+          'topology:\n',
+          'topology:\n  kinds:\n    linux:\n      binds: [/etc/hosts:/etc/hosts:ro]\n',
+        ),
+    });
+    const {editor, graph} = await openGraph(page, topology);
+    await graph.clickNode('host1', {clickCount: 2});
+    const dialog = new Dialog(page, 'Edit node');
+    const binds = dialog.root.getByRole('group', {name: 'binds'});
+
+    await binds.getByRole('button', {name: 'Add entry'}).click();
+    await binds.getByLabel('New entry').fill('/opt/a:/opt');
+    await binds.getByLabel('New entry').press('Enter');
+    const entry = binds.getByRole('button', {name: 'Edit /opt/a:/opt'});
+    await expect(entry).toBeVisible();
+    await dialog.button('Reset property').click();
+    await expect(entry).toBeHidden();
+
+    await dialog.submit('Save');
+    await editor.editor.save.click();
+    await expect(editor.editor.unsavedDot).toBeHidden();
+    expect((await api.getTopology(topology.id)).definition).not.toContain(
+      '/opt/a:/opt',
+    );
   });
 
   test('a node can be renamed in place', async ({

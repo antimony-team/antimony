@@ -25,7 +25,6 @@ RUN CGO_ENABLED=1 go build \
 FROM alpine:3.24
 WORKDIR /app
 
-COPY data ./data
 COPY --from=build /antimony-server .
 
 EXPOSE 3000

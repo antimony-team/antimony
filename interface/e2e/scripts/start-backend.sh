@@ -73,7 +73,6 @@ if [[ -z "${SB_E2E_BACKEND_IMAGE:-}" ]]; then
     -e "s/provider: dummy/provider: $provider/" \
     "$e2e_dir/backend/config.yml" >"$work_dir/config.yml"
   cp "$e2e_dir/backend/kinds.conf.yml" "$work_dir/"
-  ln -s "$server_dir/data" "$work_dir/data"
 
   cd "$work_dir"
   if [[ "$provider" == dummy ]]; then

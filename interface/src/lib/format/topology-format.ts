@@ -4,6 +4,12 @@ import {
   TopologyDefinition,
 } from '@sb/types/domain/topology-definition';
 
+// An error of a definition, the path of the value it's about is empty for the definition itself
+export interface DefinitionError {
+  path: string;
+  message: string;
+}
+
 /**
  * A format of topology files. It reads the files of the format as topology
  * definitions, which the rest of the interface works with, and is the codec of
@@ -21,7 +27,14 @@ export abstract class TopologyFormat implements FileCodec<TopologyDefinition> {
   public abstract read(source: string): TopologyDefinition | null;
 
   // Checks a definition against the rules of the format, returns the error or null if it's valid
-  public abstract validate(definition: TopologyDefinition): string | null;
+  public abstract check(definition: TopologyDefinition): DefinitionError | null;
+
+  // The error of check in one line, with the path in front
+  public validate(definition: TopologyDefinition): string | null {
+    const error = this.check(definition);
+
+    return error && `${error.path} ${error.message}`.trim();
+  }
 
   /**
    * Reads a file of the format and checks it, null if it isn't a valid

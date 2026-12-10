@@ -171,8 +171,8 @@ func TestOpenShellCommand_ConnectsToTheNodeOverSsh(t *testing.T) {
 	}, "the shell must be started on the node")
 
 	state := node.state()
-	assert.Equal(t, "admin", state.username, "the username of the kind's config")
-	assert.Equal(t, "NokiaSrl1!", state.password, "the password of the kind's config")
+	assert.Equal(t, "admin", state.username, "containerlab's default username of the kind")
+	assert.Equal(t, "NokiaSrl1!", state.password, "containerlab's default password of the kind")
 	assert.True(t, state.ptyRequested, "a terminal is needed for an interactive shell")
 	assert.False(t, h.Provider.WasCalled("ExecInteractive"), "the exec fallback must not be used")
 
@@ -181,4 +181,23 @@ func TestOpenShellCommand_ConnectsToTheNodeOverSsh(t *testing.T) {
 		dataClient.EmitRawWithoutAck("show version\n")
 		return strings.Contains(node.receivedInput(), "show version\n")
 	}, "the keystrokes must reach the node over SSH")
+}
+
+func TestOpenShellCommand_KindsConfigOverridesTheLoginOfTheKind(t *testing.T) {
+	h := NewHarness(t, WithKindsConfig("nokia_srlinux:\n  sshPassword: changed\n"))
+
+	node := startFakeSshNode(t)
+	h.Provider.DialNodeFn = node.dial
+	h.DeployLab(LabAdminID)
+
+	client := h.Dial("/cmd", h.Seed.Admin.Token)
+	openShell(t, client, LabAdminID, NodeSRL)
+
+	requireEventually(t, func() bool {
+		return node.state().shellStarted
+	}, "the shell must be started on the node")
+
+	state := node.state()
+	assert.Equal(t, "admin", state.username, "the username the override doesn't set stays containerlab's")
+	assert.Equal(t, "changed", state.password, "the password of kinds.conf.yml")
 }

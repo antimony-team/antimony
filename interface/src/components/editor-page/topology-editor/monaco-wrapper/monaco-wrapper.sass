@@ -3,6 +3,193 @@
   position: relative
   height: 100%
 
+  // Monaco colors its widgets with these, the colors of the app make them follow the color scheme. Monaco also
+  // sets them on its context views, e.g. the code actions, which are monaco-components.
+  .monaco-editor, .monaco-component
+    font-family: var(--font-family), sans-serif
+
+    --vscode-widget-shadow: var(--shadow)
+    --vscode-widget-border: var(--border)
+    --vscode-editorWidget-background: var(--surface-overlay)
+    --vscode-editorWidget-foreground: var(--text)
+    --vscode-editorWidget-border: var(--border)
+    --vscode-editorWidget-resizeBorder: var(--border-strong)
+    --vscode-descriptionForeground: var(--text-muted)
+    --vscode-disabledForeground: var(--text-faint)
+    --vscode-icon-foreground: var(--text-muted)
+    --vscode-toolbar-hoverBackground: var(--hover)
+    --vscode-toolbar-activeBackground: var(--active)
+    --vscode-textLink-foreground: var(--accent)
+    --vscode-textLink-activeForeground: var(--accent)
+    --vscode-textCodeBlock-background: var(--surface-inset)
+    --vscode-progressBar-background: var(--accent)
+    --vscode-scrollbar-shadow: var(--shadow)
+    --vscode-scrollbarSlider-background: var(--border-strong)
+    --vscode-scrollbarSlider-hoverBackground: var(--text-faint)
+    --vscode-scrollbarSlider-activeBackground: var(--text-muted)
+
+    --vscode-editorHoverWidget-background: var(--surface-overlay)
+    --vscode-editorHoverWidget-border: var(--border)
+    --vscode-editorHoverWidget-foreground: var(--text)
+    --vscode-editorHoverWidget-statusBarBackground: var(--surface-overlay)
+    --vscode-editorHoverWidget-highlightForeground: var(--accent)
+
+    --vscode-editorSuggestWidget-background: var(--surface-overlay)
+    --vscode-editorSuggestWidget-border: var(--border)
+    --vscode-editorSuggestWidget-foreground: var(--text)
+    --vscode-editorSuggestWidget-selectedBackground: var(--surface-selected)
+    --vscode-editorSuggestWidget-selectedForeground: var(--text)
+    --vscode-editorSuggestWidget-highlightForeground: var(--accent)
+    --vscode-editorSuggestWidget-focusHighlightForeground: var(--accent)
+    --vscode-editorSuggestWidgetStatus-foreground: var(--text-muted)
+
+    --vscode-list-hoverBackground: var(--hover)
+    --vscode-list-activeSelectionBackground: var(--surface-selected)
+    --vscode-list-activeSelectionForeground: var(--text)
+    --vscode-list-inactiveSelectionBackground: var(--surface-selected)
+    --vscode-list-highlightForeground: var(--accent)
+    --vscode-list-focusHighlightForeground: var(--accent)
+    --vscode-quickInput-background: var(--surface-overlay)
+    --vscode-quickInput-foreground: var(--text)
+    --vscode-quickInputList-focusBackground: var(--surface-selected)
+    --vscode-quickInputList-focusForeground: var(--text)
+    --vscode-pickerGroup-foreground: var(--text-muted)
+    --vscode-pickerGroup-border: var(--border)
+    --vscode-keybindingLabel-background: var(--surface-inset)
+    --vscode-keybindingLabel-foreground: var(--text-muted)
+    --vscode-keybindingLabel-border: var(--border)
+    --vscode-keybindingLabel-bottomBorder: var(--border)
+
+    --vscode-menu-background: var(--surface-overlay)
+    --vscode-menu-foreground: var(--text)
+    --vscode-menu-border: var(--border)
+    --vscode-menu-selectionBackground: var(--hover)
+    --vscode-menu-selectionForeground: var(--text)
+    --vscode-menu-separatorBackground: var(--border)
+    --vscode-editorActionList-background: var(--surface-overlay)
+    --vscode-editorActionList-foreground: var(--text)
+    --vscode-editorActionList-focusBackground: var(--surface-selected)
+    --vscode-editorActionList-focusForeground: var(--text)
+
+    --vscode-input-background: var(--surface-inset)
+    --vscode-input-foreground: var(--text)
+    --vscode-input-border: var(--border)
+    --vscode-input-placeholderForeground: var(--text-faint)
+    --vscode-inputOption-activeBackground: color-mix(in oklab, var(--accent) 20%, transparent)
+    --vscode-inputOption-activeBorder: transparent
+    --vscode-inputOption-activeForeground: var(--accent)
+    --vscode-inputOption-hoverBackground: var(--hover)
+    --vscode-inputValidation-infoBackground: var(--surface-overlay)
+    --vscode-inputValidation-infoBorder: var(--border)
+    --vscode-inputValidation-errorBackground: var(--surface-overlay)
+    --vscode-inputValidation-errorBorder: var(--danger-color-text)
+
+  .monaco-editor
+    // The widgets look like the popovers of the app. Some set their corners and shadow inline.
+    .monaco-hover, .suggest-widget, .suggest-details, .quick-input-widget, .rename-box, .action-widget, .monaco-editor-overlaymessage .message
+      border-radius: 8px !important
+      box-shadow: 0 8px 24px var(--shadow), 0 1px 4px var(--shadow-near) !important
+
+    // Hidden, the widget is moved just above the editor, where a larger shadow would still show
+    .find-widget
+      border-radius: 0 0 8px 8px
+
+      &.visible
+        box-shadow: 0 8px 24px var(--shadow), 0 1px 4px var(--shadow-near)
+
+    // The context menu is drawn in a shadow root, which inherits the variables but sets its own font
+    .shadow-root-host
+      font-family: var(--font-family), sans-serif
+
+    .monaco-inputbox
+      border-radius: 6px
+
+    .scrollbar .slider
+      border-radius: 4px
+
+    .monaco-hover, .suggest-details
+      a
+        text-decoration: none
+
+        &:hover
+          text-decoration: underline
+
+      // "Allowed Values:", the values follow as a list
+      p:has(+ ul)
+        margin-bottom: 6px
+        font-size: 12.5px
+        color: var(--text-muted)
+
+      ul
+        display: flex
+        flex-wrap: wrap
+        gap: 4px
+        padding: 0
+        list-style: none
+
+      li
+        margin: 0
+
+      code
+        display: inline-block
+        padding: 0 6px
+        border: 1px solid var(--border)
+        border-radius: 4px
+        font-family: 'JetBrains Mono Variable', monospace
+        font-size: 12.5px
+        line-height: 20px
+
+    .monaco-hover
+      .hover-contents
+        padding: 10px 12px
+
+      .hover-row.status-bar
+        border-top: 1px solid var(--border)
+
+        .actions
+          padding: 3px 12px
+          font-size: 13px
+
+        // "No quick fixes available", a quick fix is an action
+        .actions > div:not(.action-container)
+          display: none
+
+    .marker-widget
+      color: var(--text)
+
+    // Monaco writes problems in the font of the editor
+    .monaco-hover .marker.hover-contents > span:first-child, .marker-widget .message > div
+      font-family: var(--font-family), sans-serif
+
+    // The source of the problem, the schema is the source of all problems
+    .monaco-hover .marker.hover-contents > span + span, .marker-widget .message .details
+      display: none
+
+    .suggest-widget
+      overflow: hidden
+
+      // Monaco colors the icons by the kind of the suggestion
+      .suggest-icon
+        color: var(--text-muted)
+
+      .monaco-list-row.focused .suggest-icon
+        color: var(--text)
+
+    // Monaco colors the rename box inline, which the variables don't reach
+    .rename-box
+      border: 1px solid var(--border) !important
+      background-color: var(--surface-overlay) !important
+      color: var(--text) !important
+
+      .rename-input-with-button
+        border: 1px solid var(--border) !important
+        border-radius: 6px
+        background-color: var(--surface-inset) !important
+
+      .rename-input
+        background-color: transparent !important
+        color: inherit
+
 .sb-monaco-wrapper-readonly
   height: 40px
   background-color: var(--warning-color)

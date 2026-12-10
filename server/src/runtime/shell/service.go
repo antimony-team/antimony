@@ -18,6 +18,7 @@ import (
 	"github.com/antimony-team/antimony/server/src/auth"
 	"github.com/antimony-team/antimony/server/src/config"
 	"github.com/antimony-team/antimony/server/src/deployment"
+	"github.com/antimony-team/antimony/server/src/domain/device"
 	"github.com/antimony-team/antimony/server/src/domain/lab"
 	"github.com/antimony-team/antimony/server/src/runtime/instance"
 	"github.com/antimony-team/antimony/server/src/socket"
@@ -41,6 +42,7 @@ type Service struct {
 
 	labRepo         *lab.Repository
 	instanceService *instance.Service
+	deviceService   *device.Service
 
 	socketManager *socket.Manager
 
@@ -80,6 +82,7 @@ func CreateService(
 	config *config.AntimonyConfig,
 	labRepo *lab.Repository,
 	instanceService *instance.Service,
+	deviceService *device.Service,
 	socketManager *socket.Manager,
 	deploymentProvider deployment.Provider,
 ) *Service {
@@ -89,6 +92,7 @@ func CreateService(
 		config:          config,
 		labRepo:         labRepo,
 		instanceService: instanceService,
+		deviceService:   deviceService,
 
 		openShells:         make(map[string]*shellConfig),
 		userShellCounts:    make(map[string]int),
@@ -399,17 +403,13 @@ func (s *Service) openSshSession(
 	instanceName string,
 	node *instance.InstanceNode,
 ) (deployment.ShellExecSession, error) {
-	authMethods := s.defaultSshAuth
+	sshUsername, sshPassword := s.deviceService.SSHLogin(node.Kind)
 
-	sshUsername := "admin"
-	kindConfig, hasConfig := s.instanceService.GetNodeKindsConfig()[node.Kind]
-
-	if hasConfig && kindConfig.SSHUsername != nil {
-		sshUsername = *kindConfig.SSHUsername
-	}
-
-	if hasConfig && kindConfig.SSHPassword != nil {
-		authMethods = append(authMethods, ssh.Password(*kindConfig.SSHPassword))
+	// A copy, since the default methods can have spare capacity that sessions opened at the same time would each
+	// append their password into
+	authMethods := slices.Clone(s.defaultSshAuth)
+	if sshPassword != nil {
+		authMethods = append(authMethods, ssh.Password(*sshPassword))
 	}
 
 	sshConfig := &ssh.ClientConfig{

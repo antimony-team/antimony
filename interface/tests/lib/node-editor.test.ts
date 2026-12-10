@@ -33,6 +33,12 @@ const NODE_CONFIG = {
       ],
     },
     binds: {type: 'array', items: {type: 'string'}, description: 'Binds'},
+    daemons: {
+      type: 'array',
+      items: {type: 'string', enum: ['bgpd', 'ospfd']},
+      minItems: 1,
+      description: 'Daemons',
+    },
     env: {
       type: 'object',
       description: 'Environment',
@@ -47,7 +53,21 @@ const NODE_CONFIG = {
     },
     labels: {type: 'object', description: 'Labels'},
     healthcheck: {type: 'object', description: 'Health check'},
+    'bootstrap-config': {type: 'string', description: 'Bootstrap config'},
   },
+  allOf: [
+    {
+      if: {properties: {kind: {pattern: '^cisco_iol$'}}, required: ['kind']},
+      then: {$ref: '#/definitions/kind-specific-config-cisco_iol'},
+    },
+    {
+      if: {
+        properties: {kind: {not: {pattern: '^cisco_iol$'}}},
+        required: ['kind'],
+      },
+      then: {$ref: '#/definitions/kind-specific-config-other'},
+    },
+  ],
 };
 
 const SCHEMA = {
@@ -64,7 +84,13 @@ const SCHEMA = {
       },
     },
   },
-  definitions: {'node-config': NODE_CONFIG},
+  definitions: {
+    'node-config': NODE_CONFIG,
+    'kind-specific-config-cisco_iol': {properties: {}},
+    'kind-specific-config-other': {
+      not: {anyOf: [{required: ['bootstrap-config']}]},
+    },
+  },
 };
 
 const validator = new Ajv({strict: false}).compile(SCHEMA);
@@ -165,9 +191,22 @@ describe('NodeEditor', () => {
       expect(editor.getAvailableProperties()!.sort()).toEqual([
         'auto-remove',
         'cpu-set',
+        'daemons',
         'image-pull-policy',
         'ports',
       ]);
+    });
+
+    it('lists the properties of other kinds only for their kind', () => {
+      expect(editor.getAvailableProperties()).not.toContain('bootstrap-config');
+
+      editor.updatePropertyValue('kind', '', 'cisco_iol');
+
+      expect(editor.getAvailableProperties()).toContain('bootstrap-config');
+    });
+
+    it('describes a property that is not set by its schema', () => {
+      expect(editor.getPropertyDescription('auto-remove')).toBe('Auto remove');
     });
 
     it('has no restrictions on the keys of an object without known properties', () => {
@@ -193,7 +232,7 @@ describe('NodeEditor', () => {
     it('rejects a value the schema does not accept', () => {
       const error = property('startup-delay').onUpdateValue('soon');
 
-      expect(error).not.toBeNull();
+      expect(error).toBe('Must be integer');
       expect(statusMessageStore.error).toHaveBeenCalledWith(
         "Invalid value for property '/startup-delay'",
         'YAML Schema Error',
@@ -229,6 +268,20 @@ describe('NodeEditor', () => {
       expect(editor.getNode()!.own(['env'])).toEqual({USER_HOME: '/root'});
     });
 
+    it('does not rename the key of an entry to one the node already sets', () => {
+      editor.addProperty('PATH', 'env', 'node-config.properties.env');
+      const [home] = editor.getObjectProperties(
+        'env',
+        'node-config.properties.env',
+      );
+
+      expect(home.onUpdateKey('PATH')).toBe('PATH is already set');
+      expect(editor.getNode()!.own(['env'])).toEqual({
+        HOME: '/root',
+        PATH: '',
+      });
+    });
+
     it('adds properties with the default of their type', () => {
       const add = (key: string) => {
         editor.addProperty(key, '', 'node-config');
@@ -262,10 +315,41 @@ describe('NodeEditor', () => {
       });
     });
 
+    it('takes the values of a list from the enum of its entries', () => {
+      editor.addProperty('daemons', '', 'node-config');
+
+      expect(property('daemons').availableValues).toEqual(['bgpd', 'ospfd']);
+      expect(editor.getNode()!.own(['daemons'])).toEqual(['bgpd']);
+    });
+
     it('treats properties without a schema as text', () => {
       editor.addProperty('unknown-key', '', 'node-config');
 
       expect(property('unknown-key').type).toBe('string');
+    });
+
+    it('adds an entry with its value', () => {
+      expect(
+        editor.addProperty(
+          'PATH',
+          'env',
+          'node-config.properties.env',
+          '/usr/bin',
+        ),
+      ).toBeNull();
+
+      expect(editor.getNode()!.own(['env'])).toEqual({
+        HOME: '/root',
+        PATH: '/usr/bin',
+      });
+    });
+
+    it('does not add an entry the node already sets', () => {
+      expect(
+        editor.addProperty('HOME', 'env', 'node-config.properties.env', '/'),
+      ).toBe('HOME is already set');
+
+      expect(editor.getNode()!.own(['env'])).toEqual({HOME: '/root'});
     });
 
     it('adds a property to a node that is not written yet', () => {

@@ -46,7 +46,11 @@ interface SBDropdownProps {
 
   disabled?: boolean;
 
+  // Shows the error under the dropdown, instead of in a tooltip next to it
+  inlineError?: boolean;
+
   className?: string;
+  panelClassName?: string;
 
   useItemTemplate?: boolean;
   useSelectTemplate?: boolean;
@@ -135,13 +139,15 @@ const SBDropdown = forwardRef<SBDropdownRef, SBDropdownProps>((props, ref) => {
           {props.label}
         </label>
       </If>
-      <Tooltip
-        id={inputId}
-        ref={tooltipRef}
-        isOpen={!!validationError}
-        content={validationError ?? undefined}
-        place="right"
-      />
+      <If condition={!props.inlineError}>
+        <Tooltip
+          id={inputId}
+          ref={tooltipRef}
+          isOpen={!!validationError}
+          content={validationError ?? undefined}
+          place="right"
+        />
+      </If>
       <Dropdown
         inputRef={inputFieldRef}
         disabled={props.disabled}
@@ -175,7 +181,13 @@ const SBDropdown = forwardRef<SBDropdownRef, SBDropdownProps>((props, ref) => {
           'sb-dropdown-error': !!validationError,
           'sb-dropdown-hidden': props.isHidden,
         })}
+        panelClassName={props.panelClassName}
       />
+      <If condition={props.inlineError && validationError}>
+        <small className="sb-input-error-text" role="alert">
+          {validationError}
+        </small>
+      </If>
     </div>
   );
 });

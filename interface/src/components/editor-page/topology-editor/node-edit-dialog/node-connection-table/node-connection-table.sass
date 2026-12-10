@@ -1,37 +1,89 @@
 .node-connection-table
-  display: flex
-  flex-direction: column
-  gap: 4px
+  width: 100%
+  border-collapse: collapse
+  table-layout: fixed
 
-  .node-connection-table-empty
-    font-style: italic
-    opacity: 0.6
+  th
+    padding: 6px 0
+    font-size: 15px
+    font-weight: 500
+    color: var(--text-muted)
 
-.node-connection-table-entry
-  display: flex
-  flex-direction: row
-  align-items: center
-  justify-content: space-between
-  padding: 8px
-  border-radius: 2px
+  td
+    padding: 4px 0
+    vertical-align: middle
 
-  .node-connection-table-entry-group
-    display: flex
+  .node-connection-table-local
+    width: 150px
+    text-align: left
+
+  .node-connection-table-peer
+    width: 300px
+    text-align: right
+
+  .node-connection-table-line
+    display: block
+    height: 1px
+    margin: 0 14px
+    background-color: var(--border-strong)
+
+  .node-connection-table-peer-content
+    display: inline-flex
     align-items: center
-    gap: 8px
+    justify-content: flex-end
+    gap: 9px
+    max-width: 100%
 
-  .material-symbols-outlined
-    font-size: 28px
+    img
+      flex: 0 0 22px
+      width: 22px
 
-  .node-connection-table-entry-text
-    font-size: 18px
-    font-family: Iosevka, monospace
+  .node-connection-table-peer-name
+    min-width: 0
+    overflow: hidden
+    text-overflow: ellipsis
+    white-space: nowrap
 
-  .p-inputtext
-    width: 40px
-    padding: 8px 10px
+  // One field with the stepper inside it, behind a line
+  .node-connection-table-interface
+    flex: 0 0 auto
+    display: inline-flex
+    height: 32px
+    overflow: hidden
+    border: 1px solid var(--border)
+    border-radius: 6px
+    background-color: var(--surface-inset)
 
-  .p-button.p-button-icon-only
-    padding: 0
-    width: 28px
-    background-color: var(--border)
+    &:focus-within
+      border-color: var(--border-strong)
+
+    .p-inputtext
+      width: 96px
+      height: 100%
+      padding: 0 8px
+      border: none
+      border-radius: 0
+      background: transparent
+      font-family: Iosevka, monospace
+      font-size: 1rem
+
+    .p-inputnumber-button-group
+      display: flex
+      flex-direction: column
+      border-left: 1px solid var(--border)
+
+    .p-inputnumber-button.p-button
+      flex: 1
+      width: 22px
+      padding: 0
+      border: none
+      border-radius: 0
+      background: transparent
+      color: var(--text-muted)
+
+      .p-button-icon
+        font-size: 9px
+
+      &:enabled:hover
+        background-color: var(--hover)
+        color: var(--text)

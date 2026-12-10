@@ -267,7 +267,7 @@ func TestRevive_NetlabLabIsRestoredWithTheNodesNetlabGenerated(t *testing.T) {
 	// A second instance service on the same database stands in for a restarted server
 	sockets := socket.CreateManager(h.Auth)
 	restarted := instance.CreateService(
-		h.Config, h.SchemaService, h.LabRepo, h.TopologyService, h.Storage, sockets,
+		h.Config, h.SchemaService, h.DeviceService, h.LabRepo, h.TopologyService, h.Storage, sockets,
 		utils.CreateEventBus[*lab.Lab](),
 		socket.CreateOutputNamespace[statusmessage.Message](sockets, false, nil, false, nil, "status-messages"),
 		h.Runtime, netlab.CreateClabProvider(h.Runtime),

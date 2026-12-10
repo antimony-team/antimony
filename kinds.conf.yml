@@ -1,12 +1,20 @@
-# Settings per containerlab node kind.
+# Overrides the settings Antimony ships for containerlab node kinds. The keys are kind names, such as
+# nokia_srlinux. A field you set replaces the built-in one, lists as a whole, and kinds that aren't built in
+# can be added.
 #
-#   sshUsername  Username for terminals. Default: admin
-#   sshPassword  Password for terminals. Without one, the server's SSH keys are used.
-
-nokia_srlinux:
-  sshUsername: admin
-  sshPassword: NokiaSrl1!
-
-cisco_csr1000v:
-  sshUsername: admin
-  sshPassword: admin
+#   sshUsername   Username for terminals. Default: containerlab's default for the kind, else admin
+#   sshPassword   Password for terminals. Default: containerlab's default for the kind. Without one, the
+#                 server's SSH keys are used.
+#   sshNamespace  Network namespace inside the node that its SSH server runs in, if it's not the node's own.
+#                 Built in for cisco_xrd.
+#   interfaces    How the editor names new interfaces: patterns with $ for the number, each with the number
+#                 of the first data interface. The first pattern names new interfaces, the others are other
+#                 names of the same interfaces. Default: eth1, eth2, …
+#
+# Example:
+#
+#   nokia_srlinux:
+#     sshPassword: MyPassword1!
+#     interfaces:
+#       - pattern: ethernet-1/$
+#         start: 1

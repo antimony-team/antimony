@@ -1,4 +1,4 @@
-import {isEqual} from 'lodash-es';
+import {isEqual, upperFirst} from 'lodash-es';
 import objectPath from 'object-path';
 
 import {TopologyFormat} from '@sb/lib/format/topology-format';
@@ -13,6 +13,7 @@ import {Binding} from '@sb/lib/utils/binding';
 import {arrayOf, filterSchemaEnum} from '@sb/lib/utils/utils';
 import {
   ClabSchema,
+  KindCondition,
   PatternPropertyDefinition,
   PropertySchema,
   PropertyType,
@@ -197,10 +198,49 @@ export class NodeEditor {
     const schemaPropertyKeys = new Set(Object.keys(schemaProperties));
 
     const setPropertyKeys = new Set(this.propertyKeys(objectKey));
+    const forbiddenKeys =
+      schemaKey === 'node-config' ? this.forbiddenProperties() : new Set();
 
     return [...schemaPropertyKeys.difference(setPropertyKeys)].filter(
-      property => !IgnoredGenericProperties.has(property),
+      property =>
+        !IgnoredGenericProperties.has(property) && !forbiddenKeys.has(property),
     );
+  }
+
+  /**
+   * Returns the properties the kind of the current node doesn't allow. The schema has rules that
+   * match kinds by a pattern, each refers to a definition that forbids the properties of other kinds.
+   */
+  private forbiddenProperties(): Set<string> {
+    const node = this.getNode();
+    const kind = (node?.own(['kind']) ?? node?.inherited(['kind'])) as
+      | string
+      | undefined;
+    if (!kind) return new Set();
+
+    const definitions = this.clabSchema.definitions;
+    return new Set(
+      (definitions['node-config'].allOf ?? [])
+        .filter(rule => kindMatches(kind, rule.if?.properties?.kind))
+        .flatMap(rule => {
+          const name = rule.then?.$ref?.match(/^#\/definitions\/(.+)$/)?.[1];
+          return (name && definitions[name]?.not?.anyOf) || [];
+        })
+        .flatMap(entry => entry.required ?? []),
+    );
+  }
+
+  /**
+   * Returns the description of a property from the schema.
+   *
+   * @param propertyKey The key of the property.
+   * @param schemaKey The key path to the schema definition of the object.
+   */
+  public getPropertyDescription(
+    propertyKey: string,
+    schemaKey: string = 'node-config',
+  ): string | undefined {
+    return this.getPropertyType(propertyKey, schemaKey).description;
   }
 
   /**
@@ -209,13 +249,30 @@ export class NodeEditor {
    * @param propertyKey The key of the property.
    * @param objectRootPath The key path of the property's parent.
    * @param schemaRootPath The key path of the property's parent in the schema.
+   * @param value The value of the property, the default of its type if not given.
    */
   public addProperty(
     propertyKey: string,
     objectRootPath: string,
     schemaRootPath: string,
+    value?: FieldType,
   ): string | null {
-    return this.setPropertyDefault(propertyKey, objectRootPath, schemaRootPath);
+    if (
+      this.getNode()?.own(this.propertyPath(objectRootPath, propertyKey)) !==
+      undefined
+    ) {
+      return `${propertyKey} is already set`;
+    }
+
+    if (value === undefined) {
+      return this.setPropertyDefault(
+        propertyKey,
+        objectRootPath,
+        schemaRootPath,
+      );
+    }
+
+    return this.updatePropertyValue(propertyKey, objectRootPath, value);
   }
 
   /**
@@ -361,6 +418,13 @@ export class NodeEditor {
     newKey: string,
   ): string | null {
     const node = this.editingNodeIn(this.editingTopology);
+
+    if (
+      newKey !== propertyKey &&
+      node.own(this.propertyPath(objectRootPath, newKey)) !== undefined
+    ) {
+      return `${newKey} is already set`;
+    }
     const updatedTopology = this.editingNodeIn(
       node.set(
         this.propertyPath(objectRootPath, newKey),
@@ -521,7 +585,7 @@ export class NodeEditor {
    * @param propertyKey The key of the property.
    * @param schemaRootPath The key path of the property's parent in the schema.
    */
-  private getPropertyType(
+  public getPropertyType(
     propertyKey: string,
     schemaRootPath: string,
   ): PropertyDefinition {
@@ -617,7 +681,7 @@ export class NodeEditor {
       return {
         type: 'string',
         isArray: true,
-        availableValues: filterSchemaEnum(type.enum),
+        availableValues: filterSchemaEnum(type.enum ?? type.items?.enum),
         description: type.description,
         minItems: type.minItems,
         uniqueItems: type.uniqueItems,
@@ -672,14 +736,15 @@ export class NodeEditor {
     topology: TopologyDefinition,
     customErrorMessage: string | null = null,
   ): string | null {
-    const errorMessage = this.format.validate(topology);
+    const error = this.format.check(topology);
 
-    if (errorMessage === null) {
+    if (error === null) {
       this.editingTopology = topology;
       this.onEdit.update(topology);
       return null;
     }
 
+    const errorMessage = `${error.path} ${error.message}`.trim();
     console.error(
       `[YAML] Failed to apply node edit: ${errorMessage}`,
       topology,
@@ -688,7 +753,9 @@ export class NodeEditor {
       customErrorMessage ?? errorMessage,
       'YAML Schema Error',
     );
-    return errorMessage;
+
+    // The message is shown at the field of the value, which stands for the path
+    return upperFirst(error.message);
   }
 
   /**
@@ -700,6 +767,16 @@ export class NodeEditor {
   private propertyPath(root?: string, ...key: string[]): string[] {
     return [...objectPathOf(root), ...key.flatMap(objectPathOf)];
   }
+}
+
+function kindMatches(kind: string, condition?: KindCondition): boolean {
+  if (condition?.pattern !== undefined) {
+    return new RegExp(condition.pattern, 'u').test(kind);
+  }
+  if (condition?.not?.pattern !== undefined) {
+    return !new RegExp(condition.not.pattern, 'u').test(kind);
+  }
+  return false;
 }
 
 function asObject(value: unknown): object {

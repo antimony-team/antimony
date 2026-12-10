@@ -85,7 +85,7 @@ Some interfaces, such as `lo` and management interfaces, are hidden. The list is
 
 ## Terminals
 
-**Open terminal** opens a terminal window on the node. Antimony logs in to the node over SSH with the credentials from `kinds.conf.yml`, or opens a shell inside the container if that isn't possible.
+**Open terminal** opens a terminal window on the node. Antimony logs in to the node over SSH with containerlab's default login of the node's kind, or the one set in `kinds.conf.yml`. If that isn't possible, it opens a shell inside the container.
 
 <figure class="shot">
 	<Image src={terminal} alt="A terminal window with tabs for alpine1, alpine1 and alpine2, showing the output of ip a s" width={700} densities={[1, 2]} />
