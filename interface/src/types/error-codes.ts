@@ -29,6 +29,10 @@ export enum ErrorCodes {
 
   ErrorUnsafeTopology = 3005,
 
+  ErrorNotNetlabTopology = 3006,
+
+  ErrorNetlabDisabled = 3007,
+
   ErrorBindFileExists = 4001,
   ErrorInvalidBindFilePath = 4002,
   ErrorLabRunning = 4003,
@@ -48,9 +52,11 @@ export enum ErrorCodes {
   ErrorLabNameExists = 5001,
   ErrorInvalidLabName = 5002,
   ErrorInvalidLabTime = 5003,
+  ErrorMgmtPoolExhausted = 5004,
   ErrorLabNotFound = 5011,
   ErrorLabNotRunning = 5012,
   ErrorLabOperationInProgress = 5013,
+  ErrorSocketNetlabDisabled = 5014,
 
   // Node errors
   ErrorNodeNotFound = 5021,

@@ -48,6 +48,8 @@ var ErrBindFileExists = errors.New("a file with that path already exists for tha
 var ErrCollectionNameExists = errors.New("a collection with that name already exists")
 var ErrInvalidCollectionName = errors.New("the name of the collection is invalid")
 var ErrInvalidTopology = errors.New("the topology provided was invalid")
+var ErrNotNetlabTopology = errors.New("the topology isn't a netlab topology")
+var ErrNetlabDisabled = errors.New("netlab isn't enabled on this server")
 var ErrInvalidBindFilePath = errors.New("the provided bind file path was invalid")
 
 /*

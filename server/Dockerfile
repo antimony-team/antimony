@@ -26,14 +26,18 @@ FROM alpine:3.24
 WORKDIR /app
 
 # netlab generates and configures the labs of netlab topologies. It configures
-# the nodes with Ansible, which reaches them through Docker, SSH or the network
-# device libraries that netlab's own Ansible installer adds.
-ARG NETLAB_VERSION=26.12
-RUN apk add --no-cache python3 docker-cli openssh-client sshpass \
+# the nodes with scripts it runs in their network namespaces, or with Ansible,
+# which reaches them through Docker, SSH or the network device libraries that
+# netlab's own Ansible installer adds. netlab runs its host commands, like ip and
+# tc, with sudo, also as root.
+# Until a netlab release has netlab up --phase, netlab comes from the commit of
+# its pull request (ipspace/netlab#4313).
+ARG NETLAB_PACKAGE="networklab @ https://github.com/ipspace/netlab/archive/d98af4bb2b62937aef299ea6bbc6eee94145648c.tar.gz"
+RUN apk add --no-cache python3 docker-cli openssh-client sshpass sudo iproute2 \
     && python3 -m venv /opt/netlab \
     && /opt/netlab/bin/pip install --no-cache-dir \
-        "networklab==${NETLAB_VERSION}" "ansible<=11.10" \
-        paramiko "netmiko[par4]" ncclient pynacl lxml \
+        "${NETLAB_PACKAGE}" "ansible<=11.10" \
+        paramiko netmiko ncclient pynacl lxml \
         textfsm ttp jmespath ntc-templates
 ENV PATH="/opt/netlab/bin:$PATH"
 

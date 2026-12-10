@@ -14,6 +14,7 @@ import {
   LabOut,
   RuntimeCommand,
 } from '@sb/types/domain/lab';
+import {TopologyType} from '@sb/types/domain/topology';
 import {ErrorCodes} from '@sb/types/error-codes';
 import {Result} from '@sb/types/result';
 
@@ -72,6 +73,8 @@ function labOut(id: string, overrides: Partial<LabOut> = {}): LabOut {
     topologyId: 'topology',
     creator: {id: 'creator', name: 'creator'},
     collectionId: 'collection',
+    topologyName: 'lab',
+    topologyType: TopologyType.Containerlab,
     topologyDefinition: 'name: lab\ntopology:\n  nodes: {}\n',
     topologyAnnotations: '{}',
     instance: null,

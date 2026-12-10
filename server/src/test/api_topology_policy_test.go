@@ -41,6 +41,7 @@ func createTopology(t *testing.T, h *Harness, definition string) string {
 		Annotations:  ptr(EmptyTopologyAnnotations),
 		SyncUrl:      ptr(""),
 		CollectionId: ptr(h.Seed.PublicBoth.UUID),
+		Type:         topology.Types.Containerlab,
 	}, h.Seed.Admin.Token).RequireOk(&topologyId)
 
 	return topologyId
@@ -281,7 +282,7 @@ func TestDeployCommand_ALabKeepsTheApprovalOfItsTopologyCopy(t *testing.T) {
 
 	h.Dial("/cmd", h.Seed.Member.Token).Emit(deployCommand(labId)).RequireOk(nil)
 
-	runDefinition, err := os.ReadFile(h.Storage.GetLabTopologyDefinitionFile(labId, clabDefinitionFile))
+	runDefinition, err := os.ReadFile(h.Storage.GetLabFile(labId, clabDefinitionFile))
 	require.NoError(t, err)
 	assert.NotContains(t, string(runDefinition), "privileged", "the lab must deploy the definition it was created with")
 }

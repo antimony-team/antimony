@@ -250,18 +250,16 @@ func TestCreateLab_OwnerCanCreateOnADeployableCollection(t *testing.T) {
 	assert.Equal(t, TopologyAdminID, stored.Topology.UUID)
 	assert.Equal(t, h.Seed.Admin.ID(), stored.Creator.UUID)
 	assert.NotEmpty(t, stored.InstanceName, "an instance name must be generated")
-	require.NotNil(t, stored.TopologyDefinition)
-	assert.Equal(t, AdminTopologyDefinition, *stored.TopologyDefinition,
-		"the definition must be snapshotted at creation time")
-	require.NotNil(t, stored.TopologyAnnotations)
-	assert.JSONEq(t, AdminTopologyAnnotations, *stored.TopologyAnnotations,
+	assert.JSONEq(t, AdminTopologyAnnotations, stored.TopologyAnnotations,
 		"the annotations must be snapshotted at creation time")
 
 	// The run environment must exist on disk so the lab can actually be deployed later.
-	_, runDefinition, err := h.Storage.GetLabEnvironment(createdID, clabDefinitionFile)
+	var runDefinition string
+	_, err = h.Storage.ReadLabFile(createdID, clabDefinitionFile, &runDefinition)
 	require.NoError(t, err)
 	assert.Contains(t, runDefinition, "name: "+stored.InstanceName,
 		"the run definition is renamed to the instance name")
+	assert.Equal(t, runDefinition, stored.TopologyDefinition, "the lab must store the topology it deploys")
 
 	assert.Equal(t, []string{createdID}, events.LabIdsFor("lab.created"))
 }
@@ -280,7 +278,7 @@ func TestCreateLab_RunEnvironmentContainsTheAnnotations(t *testing.T) {
 		TopologyId: ptr(TopologyAdminID),
 	}, h.Seed.Admin.Token).RequireOk(&createdID)
 
-	runDefinitionFile := h.Storage.GetLabTopologyDefinitionFile(createdID, clabDefinitionFile)
+	runDefinitionFile := h.Storage.GetLabFile(createdID, clabDefinitionFile)
 	runAnnotations, err := os.ReadFile(runDefinitionFile + ".annotations.json")
 	require.NoError(t, err)
 	assert.JSONEq(t, AdminTopologyAnnotations, string(runAnnotations))
@@ -330,7 +328,8 @@ topology:
 	stored, err := h.LabRepo.GetByUuid(t.Context(), createdID)
 	require.NoError(t, err)
 
-	_, runDefinition, err := h.Storage.GetLabEnvironment(createdID, clabDefinitionFile)
+	var runDefinition string
+	_, err = h.Storage.ReadLabFile(createdID, clabDefinitionFile, &runDefinition)
 	require.NoError(t, err)
 
 	assert.Contains(t, runDefinition, "# A comment that must survive the rename")
@@ -923,7 +922,7 @@ func TestDeleteLab_OwnerCanDelete(t *testing.T) {
 	require.Error(t, err, "the lab row must be gone")
 
 	// Unlike topologies, deleting a lab does reclaim its run environment.
-	_, _, err = h.Storage.GetLabEnvironment(LabAdminID, clabDefinitionFile)
+	_, err = h.Storage.ReadLabFile(LabAdminID, clabDefinitionFile, new(string))
 	require.Error(t, err, "the run environment must be removed from disk")
 
 	assert.Equal(t, []string{LabAdminID}, events.LabIdsFor("lab.deleted"))

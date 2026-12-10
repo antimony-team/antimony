@@ -2,8 +2,12 @@ package topology
 
 import (
 	"context"
-	"fmt"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"path/filepath"
 	"slices"
+	"sync"
 
 	"github.com/charmbracelet/log"
 	"github.com/samber/lo"
@@ -11,6 +15,7 @@ import (
 	"github.com/antimony-team/antimony/server/src/auth"
 	"github.com/antimony-team/antimony/server/src/clabtypes"
 	"github.com/antimony-team/antimony/server/src/config"
+	netlabprovider "github.com/antimony-team/antimony/server/src/deployment/netlab"
 	"github.com/antimony-team/antimony/server/src/domain/collection"
 	"github.com/antimony-team/antimony/server/src/domain/schema"
 	"github.com/antimony-team/antimony/server/src/domain/user"
@@ -29,6 +34,23 @@ type Service struct {
 
 	policyEngine *policy.Engine
 	config       *config.AntimonyConfig
+
+	// netlabProvider runs netlab create for the netlab topologies, nil if netlab isn't enabled.
+	netlabProvider *netlabprovider.Provider
+
+	// netlabGenerateLocks holds the getNetlabGenerateLock of each topology.
+	netlabGenerateLocks      map[string]*netlabGenerateLock
+	netlabGenerateLocksMutex sync.Mutex
+}
+
+// netlabGenerateLock is the lock of a topology's netlab output. Generating it holds the lock, reading it waits for a
+// generation that is running.
+type netlabGenerateLock struct {
+	sync.RWMutex
+
+	// inputHash is the hash of the files netlab generated the output from. It's empty until netlab generated the output
+	// since the server started, so netlab always runs again after a restart.
+	inputHash string
 }
 
 func CreateService(
@@ -39,6 +61,7 @@ func CreateService(
 	storageManager *storage.Manager,
 	policyEngine *policy.Engine,
 	config *config.AntimonyConfig,
+	netlabProvider *netlabprovider.Provider,
 ) *Service {
 	return &Service{
 		repo:           repo,
@@ -48,6 +71,9 @@ func CreateService(
 		storageManager: storageManager,
 		policyEngine:   policyEngine,
 		config:         config,
+		netlabProvider: netlabProvider,
+
+		netlabGenerateLocks: make(map[string]*netlabGenerateLock),
 	}
 }
 
@@ -111,16 +137,11 @@ func (s *Service) Create(ctx context.Context, req TopologyIn, authUser auth.Auth
 		return "", utils.ErrNoWriteAccessToCollection
 	}
 
-	topologyType := Types.Containerlab
-	if req.Type != nil {
-		topologyType = *req.Type
+	if req.Type == Types.Netlab && !s.config.Deployment.Netlab.Enabled {
+		return "", utils.ErrNetlabDisabled
 	}
 
-	if topologyType == Types.Netlab && !s.config.Deployment.Netlab.Enabled {
-		return "", fmt.Errorf("%w: netlab isn't enabled on this server", utils.ErrInvalidTopology)
-	}
-
-	name, err := s.parseDefinition(topologyType, *req.Definition)
+	name, err := s.getTopologyName(req.Type, *req.Definition)
 	if err != nil {
 		return "", err
 	}
@@ -143,7 +164,7 @@ func (s *Service) Create(ctx context.Context, req TopologyIn, authUser auth.Auth
 
 	// The files are written before the row, so they're deleted again if the topology can't be created
 	newUuid := utils.GenerateUuid()
-	if err := s.saveTopology(newUuid, topologyType, req.Definition, req.Annotations); err != nil {
+	if err := s.saveTopology(newUuid, req.Type, req.Definition, req.Annotations); err != nil {
 		s.deleteTopologyFiles(newUuid)
 		return "", err
 	}
@@ -151,7 +172,7 @@ func (s *Service) Create(ctx context.Context, req TopologyIn, authUser auth.Auth
 	err = s.repo.Create(ctx, &Topology{
 		UUID:             newUuid,
 		Name:             name,
-		Type:             topologyType,
+		Type:             req.Type,
 		SyncUrl:          *req.SyncUrl,
 		Collection:       *topologyCollection,
 		Creator:          *creatorUser,
@@ -206,7 +227,7 @@ func (s *Service) Update(
 	}
 
 	if req.Definition != nil {
-		if topologyName, err = s.parseDefinition(topology.Type, *req.Definition); err != nil {
+		if topologyName, err = s.getTopologyName(topology.Type, *req.Definition); err != nil {
 			return err
 		}
 	}
@@ -462,9 +483,150 @@ func (s *Service) DeleteBindFile(
 	return s.repo.DeleteBindFile(ctx, bindFile)
 }
 
-// DeleteOrphanedFiles deletes the directories in storage that don't belong to a topology, such as the ones of topologies
-// deleted from the database directly. Only directories named like a topology's ID are deleted, so a storage path that
-// has other directories in it keeps them.
+// GetNetlabOutput returns the output netlab last generated for a netlab topology, and false if it hasn't generated any.
+func (s *Service) GetNetlabOutput(
+	ctx context.Context,
+	topologyId string,
+	authUser auth.AuthenticatedUser,
+) (*NetlabGenerateOut, bool, error) {
+	topology, err := s.repo.GetByUuid(ctx, topologyId)
+	if err != nil {
+		return nil, false, err
+	}
+
+	// Deny request if user doesn't have access to the specified topology (Return generic not found error)
+	if !authUser.IsAdmin && !slices.Contains(authUser.Collections, topology.Collection.Name) {
+		return nil, false, utils.ErrUuidNotFound
+	}
+
+	if topology.Type != Types.Netlab {
+		return nil, false, utils.ErrNotNetlabTopology
+	}
+
+	if !s.config.Deployment.Netlab.Enabled {
+		return nil, false, utils.ErrNetlabDisabled
+	}
+
+	// We have to make sure only thread reads / writes the netlab topology at once
+	lock := s.getNetlabGenerateLock(topology.UUID)
+	lock.RLock()
+	defer lock.RUnlock()
+
+	output, err := s.getNetlabOutput(topology.UUID)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, false, nil
+	} else if err != nil {
+		log.Errorf("Failed to read netlab output for %s: %s", topology.UUID, err.Error())
+		return nil, false, utils.ErrFileStorage
+	}
+
+	return output, true, nil
+}
+
+// GenerateNetlabOutput runs netlab create on the saved definition of a netlab topology, and returns its output.
+func (s *Service) GenerateNetlabOutput(
+	ctx context.Context,
+	topologyId string,
+	authUser auth.AuthenticatedUser,
+) (*NetlabGenerateOut, error) {
+	topology, err := s.repo.GetByUuid(ctx, topologyId)
+	if err != nil {
+		return nil, err
+	}
+
+	// Deny request if user is not the owner of the requested topology or an admin
+	if !authUser.IsAdmin && authUser.UserId != topology.Creator.UUID {
+		return nil, utils.ErrNoWriteAccessToTopology
+	}
+
+	// Deny request if user does not have access to topology's collection
+	if !authUser.IsAdmin &&
+		(!topology.Collection.PublicWrite || !slices.Contains(authUser.Collections, topology.Collection.Name)) {
+		return nil, utils.ErrNoWriteAccessToCollection
+	}
+
+	if topology.Type != Types.Netlab {
+		return nil, utils.ErrNotNetlabTopology
+	}
+
+	if !s.config.Deployment.Netlab.Enabled {
+		return nil, utils.ErrNetlabDisabled
+	}
+
+	// We have to make sure only thread reads / writes the netlab topology at once
+	lock := s.getNetlabGenerateLock(topology.UUID)
+	lock.Lock()
+	defer lock.Unlock()
+
+	// Hashed before anything else is read, so a change while netlab runs makes it run again the next time
+	inputHash, err := s.storageManager.HashNetlabInput(topology.UUID)
+	if err != nil {
+		log.Errorf("Failed to hash the netlab input of %s: %s", topology.UUID, err.Error())
+		return nil, utils.ErrFileStorage
+	}
+
+	var definition string
+	if err := s.storageManager.ReadTopologyFile(topology.UUID, storage.NetlabTopologyFile, &definition); err != nil {
+		log.Errorf("Failed to read netlab topology for %s: %s", topology.UUID, err.Error())
+		return nil, utils.ErrFileStorage
+	}
+
+	// The findings of a netlab topology don't depend on its files
+	findings, err := s.Findings(topology, definition, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	// If the policy is enabled and the user is not an admin, the topology can't contain any unsafe features
+	if s.config.Security.TopologyPolicy && !authUser.IsAdmin && len(findings) > 0 {
+		return nil, utils.ErrUnsafeTopology
+	}
+
+	// netlab only runs again once its input changed. The kept definition is compared too, since it can have changed while
+	// netlab ran and been changed back since.
+	if lock.inputHash == inputHash {
+		if output, err := s.getNetlabOutput(topology.UUID); err == nil && output.OriginalDefinition == definition {
+			return output, nil
+		}
+	}
+
+	// A run that fails can leave the output half written
+	lock.inputHash = ""
+
+	directory, err := s.storageManager.CreateNetlabOutputDirectory(topology.UUID)
+	if err != nil {
+		log.Errorf("Failed to create netlab output directory for %s: %s", topology.UUID, err.Error())
+		return nil, utils.ErrFileStorage
+	}
+
+	// We execute netlab create in its output directory but use the original topology file outside of that directory
+	err = s.netlabProvider.Create(ctx, filepath.Join("..", storage.NetlabTopologyFile), directory, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	// The definition only goes next to the output once netlab generated it, so a failed run keeps the last output
+	netlabOutputFile := filepath.Join(storage.NetlabTopologyOutputDirectory, storage.NetlabTopologyFile)
+	err = s.storageManager.WriteTopologyFile(topology.UUID, netlabOutputFile, definition)
+	if err != nil {
+		log.Errorf("Failed to write netlab output for %s: %s", topology.UUID, err.Error())
+		return nil, utils.ErrFileStorage
+	}
+
+	lock.inputHash = inputHash
+
+	output, err := s.getNetlabOutput(topology.UUID)
+	if err != nil {
+		log.Errorf("Failed to read netlab output for %s: %s", topology.UUID, err.Error())
+		return nil, utils.ErrFileStorage
+	}
+
+	return output, nil
+}
+
+// DeleteOrphanedFiles deletes the directories in storage that don't belong to a topology.
+// Only directories named like a topology's ID are deleted, so a storage path that has other directories
+// in it keeps them.
 func (s *Service) DeleteOrphanedFiles(ctx context.Context) {
 	topologies, err := s.repo.GetAll(ctx)
 	if err != nil {
@@ -504,12 +666,18 @@ func (s *Service) saveTopology(topologyId string, topologyType Type, definition 
 
 // deleteTopologyFiles deletes the directory of a topology. A failure only leaves its files behind, so it's logged.
 func (s *Service) deleteTopologyFiles(topologyId string) {
+	// We have to make sure only thread reads / writes the netlab topology at once
+	lock := s.getNetlabGenerateLock(topologyId)
+	lock.Lock()
+	defer lock.Unlock()
+	defer s.deleteNetlabGenerateLock(topologyId)
+
 	if err := s.storageManager.DeleteTopology(topologyId); err != nil {
 		log.Errorf("Failed to delete the files of topology %s: %s", topologyId, err.Error())
 	}
 }
 
-func (s *Service) LoadTopology(topology *Topology, bindFiles []BindFile) (string, string, []BindFileFull, error) {
+func (s *Service) ReadTopologyFiles(topology *Topology, bindFiles []BindFile) (string, string, []BindFileFull, error) {
 	var definition string
 	var annotations string
 
@@ -563,8 +731,8 @@ func (s *Service) Findings(topology *Topology, definition string, bindFilePaths 
 	return s.policyEngine.Check(topology.UUID, definitionRaw, clabDefinition.Topology, definition, bindFilePaths), nil
 }
 
-// parseDefinition checks a topology definition of the type and returns the topology's name.
-func (s *Service) parseDefinition(topologyType Type, definition string) (string, error) {
+// getTopologyName checks a topology definition of the type and returns the topology's name.
+func (s *Service) getTopologyName(topologyType Type, definition string) (string, error) {
 	if topologyType == Types.Netlab {
 		return s.schemaService.GetNetlabTopologyName(definition)
 	}
@@ -584,13 +752,13 @@ func (s *Service) createTopologyFull(ctx context.Context, topology *Topology) (*
 		bindFilesFull    []BindFileFull
 	)
 
-	bindFiles, err := s.repo.GetBindFileForTopology(ctx, topology.UUID)
+	bindFiles, err := s.repo.GetBindFilesForTopology(ctx, topology.UUID)
 	if err != nil {
 		log.Errorf("Failed to get bind files for topology '%s': %s", topology.UUID, err.Error())
 		return nil, utils.ErrInvalidTopology
 	}
 
-	if definitionString, annotations, bindFilesFull, err = s.LoadTopology(topology, bindFiles); err != nil {
+	if definitionString, annotations, bindFilesFull, err = s.ReadTopologyFiles(topology, bindFiles); err != nil {
 		log.Errorf("Failed to read definition of topology '%s': %s", topology.UUID, err.Error())
 		return nil, utils.ErrInvalidTopology
 	}
@@ -615,6 +783,46 @@ func (s *Service) createTopologyFull(ctx context.Context, topology *Topology) (*
 		BindFiles:        bindFilesFull,
 		LastDeployFailed: topology.LastDeployFailed,
 		PolicyFindings:   findings,
+	}, nil
+}
+
+func (s *Service) getNetlabGenerateLock(topologyId string) *netlabGenerateLock {
+	s.netlabGenerateLocksMutex.Lock()
+	defer s.netlabGenerateLocksMutex.Unlock()
+
+	lock, exists := s.netlabGenerateLocks[topologyId]
+	if !exists {
+		lock = &netlabGenerateLock{}
+		s.netlabGenerateLocks[topologyId] = lock
+	}
+
+	return lock
+}
+
+func (s *Service) deleteNetlabGenerateLock(topologyId string) {
+	s.netlabGenerateLocksMutex.Lock()
+	defer s.netlabGenerateLocksMutex.Unlock()
+
+	delete(s.netlabGenerateLocks, topologyId)
+}
+
+// getNetlabOutput reads what netlab last generated for a topology. The error is fs.ErrNotExist if netlab hasn't
+// generated anything for it yet.
+func (s *Service) getNetlabOutput(topologyId string) (*NetlabGenerateOut, error) {
+	var originalDefinition, generatedClabTopology, generatedNetlabJson string
+	if err := s.storageManager.ReadNetlabOutput(
+		topologyId,
+		&originalDefinition,
+		&generatedClabTopology,
+		&generatedNetlabJson,
+	); err != nil {
+		return nil, err
+	}
+
+	return &NetlabGenerateOut{
+		OriginalDefinition:      originalDefinition,
+		GeneratedClabTopology:   generatedClabTopology,
+		GeneratedNetlabTopology: json.RawMessage(generatedNetlabJson),
 	}, nil
 }
 

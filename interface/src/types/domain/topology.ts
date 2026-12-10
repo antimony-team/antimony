@@ -13,6 +13,7 @@ export type BindFile = BindFileIn & {
 };
 
 export type TopologyIn = {
+  type?: TopologyType;
   collectionId?: uuid4;
   definition?: string;
   annotations?: string;

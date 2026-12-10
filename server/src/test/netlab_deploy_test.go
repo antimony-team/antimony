@@ -21,6 +21,7 @@ import (
 	"github.com/antimony-team/antimony/server/src/domain/statusmessage"
 	"github.com/antimony-team/antimony/server/src/runtime/instance"
 	"github.com/antimony-team/antimony/server/src/socket"
+	"github.com/antimony-team/antimony/server/src/transport"
 	"github.com/antimony-team/antimony/server/src/utils"
 )
 
@@ -131,6 +132,22 @@ func TestCreateLab_NetlabLabGetsTheTopologyNetlabGenerates(t *testing.T) {
 		IPv6Subnet: "fd00:200::/64",
 	}, runMgmt(t, h, created.UUID, clabDefinitionFile), "netlab must use the lab's management network")
 	assert.Empty(t, netlabCalls(netlabRunDir(h, created.UUID)), "netlab up must not run before the lab is deployed")
+}
+
+func TestCreateLab_NetlabLabServesTheTopologyNetlabGenerates(t *testing.T) {
+	h := NewHarness(t, WithNetlab())
+	requireNetlab(t)
+
+	created := createLab(t, h, createNetlabTopology(t, h, netlabTopology), "netlab")
+
+	generated, err := os.ReadFile(generatedTopologyFile(h, created.UUID))
+	require.NoError(t, err)
+
+	var labOut transport.LabOut
+	h.GET("/labs/"+created.UUID, h.Seed.Admin.Token).RequireOk(&labOut)
+
+	assert.Equal(t, string(generated), labOut.TopologyDefinition, "the lab must serve the topology it deploys")
+	assert.JSONEq(t, EmptyTopologyAnnotations, labOut.TopologyAnnotations, "the lab keeps its topology's annotations")
 }
 
 func TestCreateLab_NetlabLabKeepsTheManagementSubnetOfItsTopology(t *testing.T) {

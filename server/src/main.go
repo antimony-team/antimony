@@ -156,6 +156,7 @@ func main() {
 			storageManager,
 			topologyPolicyEngine,
 			antimonyConfig,
+			netlabProvider,
 		)
 
 		labService = lab.CreateService(
@@ -173,7 +174,6 @@ func main() {
 	collectionService.SetLabRemover(labService)
 	collectionService.SetTopologyRemover(topologyService)
 
-	// Nothing writes topology files yet, so the files of topologies that don't exist anymore can be deleted safely
 	topologyService.DeleteOrphanedFiles(context.Background())
 
 	// Runtime services and components

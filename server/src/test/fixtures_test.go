@@ -348,12 +348,34 @@ func (h *Harness) createTopology(
 ) topology.Topology {
 	h.T.Helper()
 
-	require.NoError(h.T, h.Storage.WriteTopology(uuid, clabDefinitionFile, &definition, &annotations))
+	return h.createTopologyOfType(
+		topology.Types.Containerlab,
+		uuid,
+		definition,
+		annotations,
+		topologyCollection,
+		creator,
+	)
+}
+
+// createTopologyOfType stores a topology without going through the API, which refuses netlab topologies while netlab
+// isn't enabled. A server with netlab disabled may still have the netlab topologies from when it was enabled.
+func (h *Harness) createTopologyOfType(
+	topologyType topology.Type,
+	uuid string,
+	definition string,
+	annotations string,
+	topologyCollection collection.Collection,
+	creator SeedUser,
+) topology.Topology {
+	h.T.Helper()
+
+	require.NoError(h.T, h.Storage.WriteTopology(uuid, topologyType.DefinitionFileName(), &definition, &annotations))
 
 	row := topology.Topology{
 		UUID:             uuid,
 		Name:             topologyNameFromDefinition(definition),
-		Type:             topology.Types.Containerlab,
+		Type:             topologyType,
 		SyncUrl:          "",
 		CollectionID:     topologyCollection.ID,
 		CreatorID:        creator.User.ID,
@@ -426,12 +448,13 @@ func (h *Harness) createLab(fixture labFixture) lab.Lab {
 		StartTime:           fixture.startTime,
 		EndTime:             fixture.endTime,
 		TopologyID:          fixture.topology.ID,
+		TopologyName:        fixture.topology.Name,
 		TopologyType:        fixture.topology.Type,
 		CollectionID:        fixture.topology.CollectionID,
 		CreatorID:           fixture.creator.User.ID,
 		InstanceName:        fixture.instanceName,
-		TopologyDefinition:  &definition,
-		TopologyAnnotations: &annotations,
+		TopologyDefinition:  definition,
+		TopologyAnnotations: annotations,
 	}
 
 	require.NoError(h.T, h.DB.Omit(clause.Associations).Create(&row).Error)

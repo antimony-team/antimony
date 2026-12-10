@@ -165,7 +165,7 @@ func (r *Repository) GetBindFileByUuid(ctx context.Context, bindFileId string) (
 	return &bindFile, nil
 }
 
-func (r *Repository) GetBindFileForTopology(ctx context.Context, topologyId string) ([]BindFile, error) {
+func (r *Repository) GetBindFilesForTopology(ctx context.Context, topologyId string) ([]BindFile, error) {
 	var bindFiles []BindFile
 	result := r.db.WithContext(ctx).
 		Preload("Topology").

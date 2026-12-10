@@ -35,6 +35,14 @@ type (
 		// netlabProvider is the name of netlab's provider that generates the containerlab topology for the runtime.
 		netlabProvider string
 	}
+
+	// LabOptions are what netlab create gets for a lab.
+	LabOptions struct {
+		InstanceName string
+
+		// Subnets are the lab's own management subnets, if it has any
+		Subnets deployment.MgmtSubnets
+	}
 )
 
 // Check reports an error if netlab doesn't run on the server.
@@ -51,41 +59,52 @@ func (p *Provider) Check(ctx context.Context) error {
 	return nil
 }
 
-// Create runs netlab create, which generates the containerlab topology of a lab from its netlab topology.
-// This runs once when the lab is created, and the lab's nodes are the nodes of the generated topology.
-// A lab with management subnets of its own gets a network named after it, and the subnets as netlab's defaults, which
-// the netlab topology can override. netlab assigns the addresses of the nodes from them. netlab's default network would
-// be the same for every lab.
+// Create runs netlab create in a directory, where netlab writes the containerlab topology, its transformed topology
+// without its defaults to netlab.json, and its other files. netlab finds the topology's templates and plugins next to
+// the netlab topology file. netlab failing is the topology's fault, the error has netlab's output.
+//
+// A lab runs it once when it's created, in its run directory, and its nodes are the nodes of the generated topology.
+// netlab names the containers and bridges after the lab's instance name. A lab with management subnets of its own gets
+// a network named after it and the subnets as netlab's defaults, which the netlab topology can override. netlab's
+// default network would be the same for every lab. Without a lab, the topology keeps its own name and network.
 func (p *Provider) Create(
 	ctx context.Context,
 	netlabTopologyFile string,
-	instanceName string,
-	labRunDirectory string,
-	subnets deployment.MgmtSubnets,
-	onLog deployment.LogFunc,
+	directory string,
+	lab *LabOptions,
 ) error {
-	statusFile := filepath.Join(labRunDirectory, statusFileName)
-
 	args := []string{
 		"create", netlabTopologyFile,
 		"-p", p.netlabProvider,
-		"-s", "name=" + instanceName,
-		"-s", "defaults.lab_status_file=" + statusFile,
+		"-s", "defaults.lab_status_file=" + filepath.Join(directory, statusFileName),
 		"-s", "defaults.providers." + p.netlabProvider + ".config=" + storage.ClabTopologyFile,
+		"-s", "defaults.netlab.create.output.json.options=nodefault",
+		"-s", "defaults.netlab.create.output.json.output=" + storage.NetlabJsonFile,
 	}
 
-	if subnets.IPv4.IsValid() {
-		args = append(args,
-			"-s", "addressing.mgmt._network="+instanceName,
-			"-s", "defaults.addressing.mgmt.ipv4="+subnets.IPv4.String(),
-		)
+	if lab != nil {
+		args = append(args, "-s", "name="+lab.InstanceName)
+
+		if lab.Subnets.IPv4.IsValid() {
+			args = append(args,
+				"-s", "addressing.mgmt._network="+lab.InstanceName,
+				"-s", "defaults.addressing.mgmt.ipv4="+lab.Subnets.IPv4.String(),
+			)
+		}
+
+		if lab.Subnets.IPv6.IsValid() {
+			args = append(args, "-s", "defaults.addressing.mgmt.ipv6="+lab.Subnets.IPv6.String())
+		}
 	}
 
-	if subnets.IPv6.IsValid() {
-		args = append(args, "-s", "defaults.addressing.mgmt.ipv6="+subnets.IPv6.String())
+	var output []string
+	if err := runNetlabCmd(ctx, directory, func(line string) {
+		output = append(output, line)
+	}, args...); err != nil {
+		return fmt.Errorf("%w: netlab create failed:\n%s", utils.ErrInvalidTopology, strings.Join(output, "\n"))
 	}
 
-	return runNetlabCmd(ctx, labRunDirectory, onLog, args...)
+	return nil
 }
 
 // Deploy deploys the containerlab topology and calls the necessary netlab up phases.

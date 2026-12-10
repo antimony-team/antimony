@@ -957,6 +957,108 @@ const docTemplate = `{
                 ]
             }
         },
+        "/topologies/{topologyId}/netlab/generated": {
+            "get": {
+                "description": "While netlab generates the output, the request waits for it.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "topologies"
+                ],
+                "summary": "Get the output netlab last generated for a netlab topology",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The ID of the netlab topology",
+                        "name": "topologyId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The output, null if netlab hasn't generated any yet",
+                        "schema": {
+                            "$ref": "#/definitions/utils.OkResponse-topology_NetlabGenerateOut"
+                        }
+                    },
+                    "400": {
+                        "description": "The topology isn't a netlab topology, or netlab isn't enabled.",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "The user isn't authorized"
+                    },
+                    "404": {
+                        "description": "The requested topology was not found.",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "498": {
+                        "description": "The provided access token is not valid"
+                    }
+                },
+                "security": [
+                    {
+                        "BasicAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "description": "netlab only runs if the definition or the files of the topology changed since it last generated the output, or\nif the server restarted since. Otherwise, that output is returned.\nIf netlab fails, the error has netlab's output, and the output netlab generated before stays as it is.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "topologies"
+                ],
+                "summary": "Run netlab create on the saved definition of a netlab topology",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The ID of the netlab topology",
+                        "name": "topologyId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/utils.OkResponse-topology_NetlabGenerateOut"
+                        }
+                    },
+                    "400": {
+                        "description": "The topology isn't a netlab topology, netlab isn't enabled, or netlab failed on it.",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "The user isn't authorized"
+                    },
+                    "403": {
+                        "description": "Access to the resource was denied. Details in the request body.",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "498": {
+                        "description": "The provided access token is not valid"
+                    }
+                },
+                "security": [
+                    {
+                        "BasicAuth": []
+                    }
+                ]
+            }
+        },
         "/users": {
             "post": {
                 "consumes": [
@@ -1537,13 +1639,31 @@ const docTemplate = `{
                 }
             }
         },
+        "topology.NetlabGenerateOut": {
+            "type": "object",
+            "properties": {
+                "generatedClabTopology": {
+                    "description": "GeneratedClabTopology is the containerlab topology netlab generated, which a lab of the definition deploys.",
+                    "type": "string"
+                },
+                "generatedNetlabTopology": {
+                    "description": "GeneratedNetlabTopology is netlab's transformed topology without netlab's defaults, as netlab wrote it to netlab.json.",
+                    "type": "object"
+                },
+                "originalDefinition": {
+                    "description": "OriginalDefinition is the original definition of the topology that netlab generated from.",
+                    "type": "string"
+                }
+            }
+        },
         "topology.TopologyIn": {
             "type": "object",
             "required": [
                 "annotations",
                 "collectionId",
                 "definition",
-                "syncUrl"
+                "syncUrl",
+                "type"
             ],
             "properties": {
                 "annotations": {
@@ -1559,12 +1679,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "type": {
-                    "description": "Type is the type of the definition, containerlab if it's missing. It can't be changed later.",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/topology.Type"
-                        }
-                    ]
+                    "$ref": "#/definitions/topology.Type"
                 }
             }
         },
@@ -1892,6 +2007,14 @@ const docTemplate = `{
             "properties": {
                 "payload": {
                     "type": "string"
+                }
+            }
+        },
+        "utils.OkResponse-topology_NetlabGenerateOut": {
+            "type": "object",
+            "properties": {
+                "payload": {
+                    "$ref": "#/definitions/topology.NetlabGenerateOut"
                 }
             }
         },

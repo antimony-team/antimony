@@ -9,8 +9,8 @@ interface sees the same API calls, socket events, logs and shells as with a real
 Prerequisites:
 
 - The server, one of:
-  - **The server in `server/`**, Go and netlab (`pipx install networklab`). The tests build and run it
-    directly, no Docker image needed, like CI. Set `SB_E2E_SERVER_DIR` to test another checkout.
+  - **The server in `server/`**, Go and netlab (`task setup-netlab` in `server/`). The tests build and run
+    it directly, no Docker image needed, like CI. Set `SB_E2E_SERVER_DIR` to test another checkout.
   - **A server image**, e.g. `SB_E2E_BACKEND_IMAGE=ghcr.io/antimony-team/antimony/server:dev yarn e2e`,
     or a local one built with `docker build -t antimony-server:dev .` in `server/`.
 - The Playwright browser, once: `npx playwright install chromium`

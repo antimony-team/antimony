@@ -54,6 +54,8 @@ func TestCreateErrorResponse_MapsEveryKnownError(t *testing.T) {
 		{"invalid collection name", ErrInvalidCollectionName, http.StatusBadRequest, 2002},
 		{"topology exists", ErrTopologyNameExists, http.StatusBadRequest, 3001},
 		{"invalid topology", ErrInvalidTopology, http.StatusBadRequest, 3003},
+		{"not a netlab topology", ErrNotNetlabTopology, http.StatusBadRequest, 3006},
+		{"netlab disabled", ErrNetlabDisabled, http.StatusBadRequest, 3007},
 		{"bind file exists", ErrBindFileExists, http.StatusBadRequest, 4001},
 		{"invalid bind file path", ErrInvalidBindFilePath, http.StatusBadRequest, 4002},
 		{"lab name exists", ErrLabNameExists, http.StatusBadRequest, 5001},
@@ -188,6 +190,7 @@ func TestCreateSocketErrorResponse_MapsEveryKnownError(t *testing.T) {
 		{"lab not found", ErrLabNotFound, 5011},
 		{"lab not running", ErrLabNotRunning, 5012},
 		{"lab operation in progress", ErrLabOperationInProgress, 5013},
+		{"netlab disabled", ErrNetlabDisabled, 5014},
 
 		// Node errors.
 		{"node not found", ErrNodeNotFound, 5021},

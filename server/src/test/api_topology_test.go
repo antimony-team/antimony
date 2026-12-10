@@ -179,6 +179,7 @@ func TestCreateTopology_AdminCanCreateAnywhere(t *testing.T) {
 		Annotations:  ptr(EmptyTopologyAnnotations),
 		SyncUrl:      ptr("https://example.com/topo.yml"),
 		CollectionId: ptr(h.Seed.Hidden.UUID),
+		Type:         topology.Types.Containerlab,
 	}, h.Seed.AdminBare.Token).RequireOk(&createdID)
 
 	require.NotEmpty(t, createdID)
@@ -205,6 +206,7 @@ func TestCreateTopology_StoresTheAnnotations(t *testing.T) {
 		Annotations:  ptr(freshTopologyAnnotations),
 		SyncUrl:      ptr(""),
 		CollectionId: ptr(h.Seed.PublicBoth.UUID),
+		Type:         topology.Types.Containerlab,
 	}, h.Seed.Admin.Token).RequireOk(&createdID)
 
 	var definition, annotations string
@@ -228,6 +230,7 @@ func TestCreateTopology_InvalidAnnotationsAreRejected(t *testing.T) {
 				Annotations:  ptr(annotations),
 				SyncUrl:      ptr(""),
 				CollectionId: ptr(h.Seed.PublicBoth.UUID),
+				Type:         topology.Types.Containerlab,
 			}, h.Seed.Admin.Token).RequireError(http.StatusBadRequest, 3003)
 
 			created, err := h.TopologyRepo.GetByName(t.Context(), "fresh-topo", h.Seed.PublicBoth.UUID)
@@ -246,6 +249,7 @@ func TestCreateTopology_MemberCanCreateInAPublicWriteCollection(t *testing.T) {
 		Annotations:  ptr(EmptyTopologyAnnotations),
 		SyncUrl:      ptr(""),
 		CollectionId: ptr(h.Seed.PublicRW.UUID),
+		Type:         topology.Types.Containerlab,
 	}, h.Seed.Member.Token).RequireOk(&createdID)
 
 	assert.NotEmpty(t, createdID)
@@ -259,6 +263,7 @@ func TestCreateTopology_MemberCannotCreateInANonPublicWriteCollection(t *testing
 		Annotations:  ptr(EmptyTopologyAnnotations),
 		SyncUrl:      ptr(""),
 		CollectionId: ptr(h.Seed.PublicDeploy.UUID),
+		Type:         topology.Types.Containerlab,
 	}, h.Seed.Member.Token)
 
 	errorResponse := response.RequireError(http.StatusForbidden, 403)
@@ -274,6 +279,7 @@ func TestCreateTopology_MemberCannotCreateInACollectionItIsNotAMemberOf(t *testi
 		Annotations:  ptr(EmptyTopologyAnnotations),
 		SyncUrl:      ptr(""),
 		CollectionId: ptr(h.Seed.Hidden.UUID),
+		Type:         topology.Types.Containerlab,
 	}, h.Seed.Member.Token).RequireError(http.StatusForbidden, 403)
 }
 
@@ -285,6 +291,7 @@ func TestCreateTopology_OutsiderIsForbidden(t *testing.T) {
 		Annotations:  ptr(EmptyTopologyAnnotations),
 		SyncUrl:      ptr(""),
 		CollectionId: ptr(h.Seed.PublicRW.UUID),
+		Type:         topology.Types.Containerlab,
 	}, h.Seed.Outsider.Token).RequireError(http.StatusForbidden, 403)
 }
 
@@ -296,6 +303,7 @@ func TestCreateTopology_DuplicateNameInTheSameCollectionIsRejected(t *testing.T)
 		Annotations:  ptr(EmptyTopologyAnnotations),
 		SyncUrl:      ptr(""),
 		CollectionId: ptr(h.Seed.PublicBoth.UUID),
+		Type:         topology.Types.Containerlab,
 	}, h.Seed.Admin.Token)
 
 	response.RequireError(http.StatusBadRequest, 3001)
@@ -311,6 +319,7 @@ func TestCreateTopology_SameNameInADifferentCollectionIsAllowed(t *testing.T) {
 		Annotations:  ptr(EmptyTopologyAnnotations),
 		SyncUrl:      ptr(""),
 		CollectionId: ptr(h.Seed.PublicRW.UUID),
+		Type:         topology.Types.Containerlab,
 	}, h.Seed.Admin.Token).RequireOk(&createdID)
 
 	assert.NotEmpty(t, createdID)
@@ -324,6 +333,7 @@ func TestCreateTopology_InvalidYamlIsRejected(t *testing.T) {
 		Annotations:  ptr(EmptyTopologyAnnotations),
 		SyncUrl:      ptr(""),
 		CollectionId: ptr(h.Seed.PublicBoth.UUID),
+		Type:         topology.Types.Containerlab,
 	}, h.Seed.Admin.Token)
 
 	errorResponse := response.RequireError(http.StatusBadRequest, 3003)
@@ -367,6 +377,7 @@ func TestCreateTopology_SchemaViolationIsRejected(t *testing.T) {
 				Annotations:  ptr(EmptyTopologyAnnotations),
 				SyncUrl:      ptr(""),
 				CollectionId: ptr(h.Seed.PublicBoth.UUID),
+				Type:         topology.Types.Containerlab,
 			}, h.Seed.Admin.Token)
 
 			errorResponse := response.RequireError(http.StatusBadRequest, 3003)
@@ -393,6 +404,7 @@ func TestCreateTopology_InvalidNameIsRejectedOnItsOwn(t *testing.T) {
 		Annotations:  ptr(EmptyTopologyAnnotations),
 		SyncUrl:      ptr(""),
 		CollectionId: ptr(h.Seed.PublicBoth.UUID),
+		Type:         topology.Types.Containerlab,
 	}, h.Seed.Admin.Token)
 
 	errorResponse := response.RequireError(http.StatusBadRequest, 3004)
@@ -411,6 +423,7 @@ func TestCreateTopology_UnknownCollectionIsNotFound(t *testing.T) {
 		Annotations:  ptr(EmptyTopologyAnnotations),
 		SyncUrl:      ptr(""),
 		CollectionId: ptr("no-such-collection"),
+		Type:         topology.Types.Containerlab,
 	}, h.Seed.Admin.Token).RequireError(http.StatusNotFound, -1)
 }
 
@@ -449,6 +462,7 @@ func TestCreateTopology_RequiresAuthentication(t *testing.T) {
 		Annotations:  ptr(EmptyTopologyAnnotations),
 		SyncUrl:      ptr(""),
 		CollectionId: ptr(h.Seed.PublicBoth.UUID),
+		Type:         topology.Types.Containerlab,
 	}
 
 	h.POST("/topologies", body, "").RequireError(http.StatusUnauthorized, 401)

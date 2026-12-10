@@ -1,10 +1,14 @@
 package storage
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -18,6 +22,17 @@ import (
 const (
 	ClabTopologyFile   = "topology.clab.yaml"
 	NetlabTopologyFile = "topology.yml"
+
+	// ClabAnnotationsFile is the layout of a topology's graph in clab-ui's annotations format.
+	ClabAnnotationsFile = "topology.clab.yaml.annotations.json"
+
+	// NetlabJsonFile is netlab's transformed topology, which netlab create writes when it's asked to.
+	NetlabJsonFile = "netlab.json"
+
+	// NetlabTopologyOutputDirectory is the directory in a netlab topology's directory where netlab create runs for the
+	// topology. It keeps what netlab last generated, and a copy of the definition netlab generated it from. Labs leave
+	// it out when they copy the topology.
+	NetlabTopologyOutputDirectory = ".netlab"
 )
 
 type Manager struct {
@@ -75,7 +90,8 @@ func (m *Manager) CreateLabEnvironment(
 	labRunDirectoryPath := filepath.Join(m.runPath, labId)
 
 	// Create the lab's run directory by copying the topology's storage folder
-	if err := cp.Copy(topologyStoragePath, labRunDirectoryPath, m.copyOptions); err != nil {
+	err := cp.Copy(topologyStoragePath, labRunDirectoryPath, m.topologyCopyOptions(topologyStoragePath))
+	if err != nil {
 		log.Errorf("Failed to create run environment for lab: %s", err.Error())
 		return "", err
 	}
@@ -83,19 +99,24 @@ func (m *Manager) CreateLabEnvironment(
 	return labRunDirectoryPath, nil
 }
 
-func (m *Manager) GetLabEnvironment(labId string, definitionFileName string) (string, string, error) {
-	labRunTopologyPath := m.GetLabTopologyDefinitionFile(labId, definitionFileName)
-
-	var definitionString string
-	if err := m.read(labRunTopologyPath, &definitionString); err != nil {
-		return "", "", err
-	}
-
-	return labRunTopologyPath, definitionString, nil
+// GetLabFile returns the absolute path of a file in the lab's directory by file name
+func (m *Manager) GetLabFile(labId string, definitionFileName string) string {
+	return filepath.Join(m.runPath, labId, definitionFileName)
 }
 
-func (m *Manager) GetLabTopologyDefinitionFile(labId string, definitionFileName string) string {
-	return filepath.Join(m.runPath, labId, definitionFileName)
+// ReadLabFile reads a file inside the lab's folder and returns its absolute path
+func (m *Manager) ReadLabFile(labId string, fileName string, content *string) (string, error) {
+	labFilePath := m.GetLabFile(labId, fileName)
+
+	if err := m.read(labFilePath, content); err != nil {
+		return "", err
+	}
+
+	return labFilePath, nil
+}
+
+func (m *Manager) DeleteLabEnvironment(labId string) error {
+	return m.delete(filepath.Join(m.runPath, labId))
 }
 
 func (m *Manager) ReadTopology(
@@ -104,11 +125,11 @@ func (m *Manager) ReadTopology(
 	definition *string,
 	annotations *string,
 ) error {
-	if err := m.read(filepath.Join(m.storagePath, topologyId, definitionFile), definition); err != nil {
+	if err := m.ReadTopologyFile(topologyId, definitionFile, definition); err != nil {
 		return err
 	}
 
-	return m.read(m.getAnnotationFilePath(topologyId, definitionFile), annotations)
+	return m.ReadTopologyFile(topologyId, ClabAnnotationsFile, annotations)
 }
 
 func (m *Manager) WriteTopology(
@@ -118,18 +139,38 @@ func (m *Manager) WriteTopology(
 	annotations *string,
 ) error {
 	if definition != nil {
-		if err := m.write(filepath.Join(m.storagePath, topologyId, definitionFile), *definition); err != nil {
+		if err := m.WriteTopologyFile(topologyId, definitionFile, *definition); err != nil {
 			return err
 		}
 	}
 
 	if annotations != nil {
-		if err := m.write(m.getAnnotationFilePath(topologyId, definitionFile), *annotations); err != nil {
+		if err := m.WriteTopologyFile(topologyId, ClabAnnotationsFile, *annotations); err != nil {
 			return err
 		}
 	}
 
 	return nil
+}
+
+func (m *Manager) GetTopologyDirectories() ([]string, error) {
+	entries, err := os.ReadDir(m.storagePath)
+	if err != nil {
+		return nil, err
+	}
+
+	directories := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() {
+			directories = append(directories, entry.Name())
+		}
+	}
+
+	return directories, nil
+}
+
+func (m *Manager) DeleteTopology(topologyId string) error {
+	return m.delete(filepath.Join(m.storagePath, topologyId))
 }
 
 func (m *Manager) WriteLabTopology(
@@ -138,6 +179,16 @@ func (m *Manager) WriteLabTopology(
 	definition string,
 ) error {
 	return m.write(filepath.Join(m.runPath, labId, definitionFile), definition)
+}
+
+// ReadTopologyFile reads a file that Antimony keeps in a topology's directory.
+func (m *Manager) ReadTopologyFile(topologyId string, fileName string, content *string) error {
+	return m.read(filepath.Join(m.storagePath, topologyId, fileName), content)
+}
+
+// WriteTopologyFile writes a file that Antimony keeps in a topology's directory.
+func (m *Manager) WriteTopologyFile(topologyId string, fileName string, content string) error {
+	return m.write(filepath.Join(m.storagePath, topologyId, fileName), content)
 }
 
 func (m *Manager) ReadBindFile(topologyId string, filePath string, content *string) error {
@@ -167,29 +218,85 @@ func (m *Manager) DeleteBindFile(topologyId string, filePath string) error {
 	return m.delete(absolutePath)
 }
 
-func (m *Manager) GetTopologyDirectories() ([]string, error) {
-	entries, err := os.ReadDir(m.storagePath)
-	if err != nil {
-		return nil, err
-	}
+// HashNetlabInput hashes the files in a topology's directory that netlab create reads, which are all but the
+// annotations and the output netlab generated.
+func (m *Manager) HashNetlabInput(topologyId string) (string, error) {
+	directory := filepath.Join(m.storagePath, topologyId)
+	hash := sha256.New()
 
-	directories := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		if entry.IsDir() {
-			directories = append(directories, entry.Name())
+	err := filepath.WalkDir(directory, func(filePath string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
 		}
+
+		relativePath, err := filepath.Rel(directory, filePath)
+		if err != nil {
+			return err
+		}
+
+		if entry.IsDir() {
+			if relativePath == NetlabTopologyOutputDirectory {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+
+		if relativePath == ClabAnnotationsFile {
+			return nil
+		}
+
+		content, err := os.ReadFile(filePath)
+		if err != nil {
+			return err
+		}
+
+		// The length keeps a file's content from passing for the path of the next one
+		hash.Write([]byte(relativePath + "\x00" + strconv.Itoa(len(content)) + "\x00"))
+		hash.Write(content)
+
+		return nil
+	})
+	if err != nil {
+		return "", err
 	}
 
-	return directories, nil
+	return hex.EncodeToString(hash.Sum(nil)), nil
 }
 
-// DeleteTopology deletes a topology's directory with all of its files.
-func (m *Manager) DeleteTopology(topologyId string) error {
-	return m.delete(filepath.Join(m.storagePath, topologyId))
+// CreateNetlabOutputDirectory creates the directory where netlab create runs for a topology, if it doesn't exist yet,
+// and returns its absolute path.
+func (m *Manager) CreateNetlabOutputDirectory(topologyId string) (string, error) {
+	directory := filepath.Join(m.storagePath, topologyId, NetlabTopologyOutputDirectory)
+	if err := os.MkdirAll(directory, m.dirPerm); err != nil {
+		return "", err
+	}
+
+	return directory, nil
 }
 
-func (m *Manager) DeleteRunEnvironment(labId string) error {
-	return m.delete(filepath.Join(m.runPath, labId))
+// ReadNetlabOutput reads what netlab last generated for a topology.
+// - The topology definition netlab used
+// - The containerlab topology netlab generated
+// - The netlab topology netlab generated
+//
+// If netlab has not generated anything yet, fs.ErrNotExist will be returned.
+func (m *Manager) ReadNetlabOutput(
+	topologyId string,
+	originalDefinition *string,
+	generatedClabTopology *string,
+	generatedNetlabJson *string,
+) error {
+	directory := filepath.Join(m.storagePath, topologyId, NetlabTopologyOutputDirectory)
+
+	if err := m.read(filepath.Join(directory, NetlabTopologyFile), originalDefinition); err != nil {
+		return err
+	}
+
+	if err := m.read(filepath.Join(directory, ClabTopologyFile), generatedClabTopology); err != nil {
+		return err
+	}
+
+	return m.read(filepath.Join(directory, NetlabJsonFile), generatedNetlabJson)
 }
 
 func (m *Manager) setupDirectories() {
@@ -210,9 +317,14 @@ func (m *Manager) setupDirectories() {
 	}
 }
 
-// getAnnotationFilePath returns the absolute path of a topology's annotations, which are named after its definition file.
-func (m *Manager) getAnnotationFilePath(topologyId string, definitionFile string) string {
-	return filepath.Join(m.storagePath, topologyId, definitionFile+".annotations.json")
+// topologyCopyOptions are the options to copy the directory of a topology without the output netlab generated for it.
+func (m *Manager) topologyCopyOptions(topologyDirectory string) cp.Options {
+	options := m.copyOptions
+	options.Skip = func(_ os.FileInfo, src string, _ string) (bool, error) {
+		return src == filepath.Join(topologyDirectory, NetlabTopologyOutputDirectory), nil
+	}
+
+	return options
 }
 
 // getBindFilePath returns the absolute storage path for a normalized bind file in the topology.
@@ -260,11 +372,12 @@ func (m *Manager) delete(absolutePath string) error {
 // reservedBindFileNames are file and directory names that Antimony, containerlab, or netlab manage within a topology's
 // directory. These names are reserved and bind files can't be named after them.
 var reservedBindFileNames = []string{
-	// Antimony definitions and annotations, of containerlab and netlab topologies
+	// containerlab's topology definition file, and the annotations file of both types of topology
 	"topology.clab.yaml",
 	"topology.clab.yaml.annotations.json",
+
+	// netlab's topology definition file
 	"topology.yml",
-	"topology.yml.annotations.json",
 
 	// containerlab lab directory (clab-<lab name>/), holding lab state and the lab CA
 	"clab-*",
@@ -272,6 +385,9 @@ var reservedBindFileNames = []string{
 	// containerlab topology templating
 	"clab_templates",
 	"topology.clab_vars.*",
+
+	// the output Antimony keeps of what netlab generated for a netlab topology
+	".netlab",
 
 	// netlab state written by netlab generation
 	"netlab.snapshot.pickle",
@@ -281,6 +397,7 @@ var reservedBindFileNames = []string{
 	"netlab.status.yaml.lock",
 
 	// files and directories netlab create generates
+	"netlab.json",
 	"hosts.yml",
 	"ansible.cfg",
 	"group_vars",

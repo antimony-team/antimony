@@ -13,6 +13,7 @@ import {
 import {
   CaptureConfig,
   DeploymentConfig,
+  NetlabConfig,
   ServerConfig,
   SSHConfig,
 } from '@sb/types/domain/server-config';
@@ -47,6 +48,8 @@ const TYPES: Record<string, string[]> = {
     topologyId: true,
     creator: true,
     collectionId: true,
+    topologyName: true,
+    topologyType: true,
     topologyDefinition: true,
     topologyAnnotations: true,
     instance: true,
@@ -84,6 +87,7 @@ const TYPES: Record<string, string[]> = {
   }),
   'transport.TopologyOut': keys<TopologyOut>({
     id: true,
+    type: true,
     collectionId: true,
     definition: true,
     annotations: true,
@@ -124,7 +128,11 @@ const TYPES: Record<string, string[]> = {
     enabled: true,
     excludedInterfaces: true,
   }),
-  'serverconfig.DeploymentConfig': keys<DeploymentConfig>({provider: true}),
+  'serverconfig.DeploymentConfig': keys<DeploymentConfig>({
+    provider: true,
+    netlab: true,
+  }),
+  'serverconfig.NetlabConfig': keys<NetlabConfig>({enabled: true}),
 };
 
 // HTTP statuses the server also sends as codes, which the data binder handles by status

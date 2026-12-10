@@ -429,7 +429,7 @@ func NewHarness(t *testing.T, options ...HarnessOption) *Harness {
 		})
 
 		topologyService = topology.CreateService(
-			topologyRepo, userRepo, collectionRepo, schemaService, storageManager, policyEngine, cfg,
+			topologyRepo, userRepo, collectionRepo, schemaService, storageManager, policyEngine, cfg, netlabProvider,
 		)
 
 		labService = lab.CreateService(

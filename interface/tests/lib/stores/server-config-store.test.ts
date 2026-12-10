@@ -8,7 +8,7 @@ import {Result} from '@sb/types/result';
 const CONFIG: ServerConfig = {
   ssh: {enabled: true, port: 2222},
   capture: {enabled: false, excludedInterfaces: ['lo']},
-  deployment: {provider: 'containerlab'},
+  deployment: {provider: 'containerlab', netlab: {enabled: true}},
 };
 
 describe('ServerConfigStore', () => {

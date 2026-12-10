@@ -20,6 +20,8 @@ permissions:
 env:
   SERVER_IMAGE: ghcr.io/antimony-team/antimony/server
   INTERFACE_IMAGE: ghcr.io/antimony-team/antimony/interface
+  # The netlab of the server image (see server/Dockerfile)
+  NETLAB_PACKAGE: networklab @ https://github.com/ipspace/netlab/archive/d98af4bb2b62937aef299ea6bbc6eee94145648c.tar.gz
 
 jobs:
   # Pull requests only run the jobs of the parts they change, everything else runs all of them
@@ -125,7 +127,7 @@ jobs:
 
       # The server starts with netlab, which is on by default
       - name: Install netlab
-        run: pipx install networklab==26.12
+        run: pipx install "$NETLAB_PACKAGE"
 
       - name: Check the server starts
         run: test/smoke.sh build
@@ -155,7 +157,7 @@ jobs:
 
       # The netlab tests run the real netlab create on the dummy provider, a stub stands in for netlab up and netlab down
       - name: Install netlab
-        run: pipx install networklab==26.12
+        run: pipx install "$NETLAB_PACKAGE"
 
       - name: Run Test
         run: task test-race

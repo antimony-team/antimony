@@ -36,7 +36,7 @@ The development ports differ from those of the [Docker deployment](/docs/deploym
 - [Go](https://go.dev/) 1.26
 - [Task](https://taskfile.dev/)
 - Docker, for deploying real labs. The server deploys them with containerlab's Go library, so the `containerlab` command isn't needed.
-- [netlab](https://netlab.tools/), for example with `pipx install networklab`. netlab is on by default, and the server doesn't start without it.
+- [netlab](https://netlab.tools/), and the Ansible it configures the nodes of netlab labs with. `task setup-netlab` installs both with [uv](https://docs.astral.sh/uv/), the same versions as in the server image, into `~/.local/bin`, which has to be on your `PATH`. netlab is on by default, and the server doesn't start without it.
 - [golangci-lint](https://golangci-lint.run/) for linting
 
 ### Run it

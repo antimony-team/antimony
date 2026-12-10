@@ -639,9 +639,11 @@ func (s *Service) DeployLab(lab *lab.Lab) error {
 	instance, instanceRunning := s.instances[lab.UUID]
 
 	if !instanceRunning {
-		topologyFile, topologyDefinitionString, err := s.storageManager.GetLabEnvironment(
+		var topologyDefinitionString string
+		topologyFile, err := s.storageManager.ReadLabFile(
 			lab.UUID,
 			storage.ClabTopologyFile,
+			&topologyDefinitionString,
 		)
 
 		if err != nil {
@@ -1195,7 +1197,7 @@ func (s *Service) createInstance(
 func (s *Service) getLabProvider(lab *lab.Lab) (deployment.Provider, error) {
 	if lab.TopologyType == topology.Types.Netlab {
 		if s.netlabProvider == nil {
-			return nil, fmt.Errorf("%w: netlab isn't enabled on this server", utils.ErrProvider)
+			return nil, utils.ErrNetlabDisabled
 		}
 
 		return s.netlabProvider, nil
@@ -1205,38 +1207,33 @@ func (s *Service) getLabProvider(lab *lab.Lab) (deployment.Provider, error) {
 }
 
 // CreateNetlabTopology runs netlab create for a lab of a netlab topology when the lab is created, and returns the
-// containerlab topology netlab generated. netlab failing is the topology's fault, its output tells why.
+// containerlab topology netlab generated.
 func (s *Service) CreateNetlabTopology(
 	ctx context.Context,
-	lab *lab.Lab,
+	labId string,
+	instanceName string,
 	netlabTopologyFile string,
 	labRunDirectory string,
 	subnets deployment.MgmtSubnets,
 ) (string, error) {
 	if s.netlabProvider == nil {
-		return "", fmt.Errorf("%w: netlab isn't enabled on this server", utils.ErrProvider)
+		return "", utils.ErrNetlabDisabled
 	}
 
-	var output []string
-	if err := s.netlabProvider.Create(
-		ctx,
-		netlabTopologyFile,
-		lab.InstanceName,
-		labRunDirectory,
-		subnets,
-		func(line string) {
-			output = append(output, line)
-		},
-	); err != nil {
-		return "", fmt.Errorf("%w: netlab create failed:\n%s", utils.ErrInvalidTopology, strings.Join(output, "\n"))
+	if err := s.netlabProvider.Create(ctx, netlabTopologyFile, labRunDirectory, &netlab.LabOptions{
+		InstanceName: instanceName,
+		Subnets:      subnets,
+	}); err != nil {
+		return "", err
 	}
 
-	_, definitionString, err := s.storageManager.GetLabEnvironment(lab.UUID, storage.ClabTopologyFile)
+	var topologyDefinitionString string
+	_, err := s.storageManager.ReadLabFile(labId, storage.ClabTopologyFile, &topologyDefinitionString)
 	if err != nil {
 		return "", err
 	}
 
-	return definitionString, nil
+	return topologyDefinitionString, nil
 }
 
 func (s *Service) createNodesFromTopology(
@@ -1485,9 +1482,11 @@ func (s *Service) reviveInstances() {
 			continue
 		}
 
-		topologyFile, definitionString, err := s.storageManager.GetLabEnvironment(
+		var topologyDefinitionString string
+		topologyFile, err := s.storageManager.ReadLabFile(
 			savedLab.UUID,
 			storage.ClabTopologyFile,
+			&topologyDefinitionString,
 		)
 		if err != nil {
 			log.Error(
@@ -1499,7 +1498,7 @@ func (s *Service) reviveInstances() {
 		}
 
 		var topologyDefinition clabtypes.TopologyDefinition
-		err = s.schemaService.ParseClabTopology(definitionString, &topologyDefinition, new(any))
+		err = s.schemaService.ParseClabTopology(topologyDefinitionString, &topologyDefinition, new(any))
 		if err != nil {
 			log.Error(
 				"[NECRO] Failed to parse topology definition for revived lab. Skipping",

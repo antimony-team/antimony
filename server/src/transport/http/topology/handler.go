@@ -265,3 +265,66 @@ func (h *Handler) DeleteBindFile(ctx *gin.Context) {
 
 	ctx.JSON(utils.CreateOkResponse[any](nil))
 }
+
+// @Summary	Get the output netlab last generated for a netlab topology
+// @Description	While netlab generates the output, the request waits for it.
+// @Produce	json
+// @Tags		topologies
+// @Security	BasicAuth
+// @Success	200			{object}	utils.OkResponse[topology.NetlabGenerateOut]	"The output, null if netlab hasn't generated any yet"
+// @Failure	400			{object}	utils.ErrorResponse						"The topology isn't a netlab topology, or netlab isn't enabled."
+// @Failure	401			{object}	nil										"The user isn't authorized"
+// @Failure	498			{object}	nil										"The provided access token is not valid"
+// @Failure	404			{object}	utils.ErrorResponse						"The requested topology was not found."
+// @Param		topologyId	path		string									true	"The ID of the netlab topology"
+// @Router		/topologies/{topologyId}/netlab/generated [get]
+func (h *Handler) GetNetlabOutput(ctx *gin.Context) {
+	authUser, ok := ctx.MustGet("authUser").(auth.AuthenticatedUser)
+	if !ok {
+		ctx.JSON(utils.CreateErrorResponse(utils.ErrAccessTokenInvalid))
+		return
+	}
+
+	output, found, err := h.service.GetNetlabOutput(ctx.Request.Context(), ctx.Param("topologyId"), authUser)
+	if err != nil {
+		ctx.JSON(utils.CreateErrorResponse(err))
+		return
+	}
+
+	if !found {
+		ctx.JSON(utils.CreateOkResponse[*topology.NetlabGenerateOut](nil))
+		return
+	}
+
+	ctx.JSON(utils.CreateOkResponse(output))
+}
+
+// @Summary	Run netlab create on the saved definition of a netlab topology
+// @Description	netlab only runs if the definition or the files of the topology changed since it last generated the output, or
+// @Description	if the server restarted since. Otherwise, that output is returned.
+// @Description	If netlab fails, the error has netlab's output, and the output netlab generated before stays as it is.
+// @Produce	json
+// @Tags		topologies
+// @Security	BasicAuth
+// @Success	200			{object}	utils.OkResponse[topology.NetlabGenerateOut]
+// @Failure	400			{object}	utils.ErrorResponse		"The topology isn't a netlab topology, netlab isn't enabled, or netlab failed on it."
+// @Failure	401			{object}	nil						"The user isn't authorized"
+// @Failure	498			{object}	nil						"The provided access token is not valid"
+// @Failure	403			{object}	utils.ErrorResponse		"Access to the resource was denied. Details in the request body."
+// @Param		topologyId	path		string					true	"The ID of the netlab topology"
+// @Router		/topologies/{topologyId}/netlab/generated [post]
+func (h *Handler) GenerateNetlabOutput(ctx *gin.Context) {
+	authUser, ok := ctx.MustGet("authUser").(auth.AuthenticatedUser)
+	if !ok {
+		ctx.JSON(utils.CreateErrorResponse(utils.ErrAccessTokenInvalid))
+		return
+	}
+
+	output, err := h.service.GenerateNetlabOutput(ctx.Request.Context(), ctx.Param("topologyId"), authUser)
+	if err != nil {
+		ctx.JSON(utils.CreateErrorResponse(err))
+		return
+	}
+
+	ctx.JSON(utils.CreateOkResponse(output))
+}

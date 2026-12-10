@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
@@ -38,7 +39,7 @@ func postNetlabTopology(h *Harness, definition string) *Response {
 		Annotations:  ptr(EmptyTopologyAnnotations),
 		SyncUrl:      ptr(""),
 		CollectionId: ptr(h.Seed.PublicBoth.UUID),
-		Type:         ptr(topology.Types.Netlab),
+		Type:         topology.Types.Netlab,
 	}, h.Seed.Admin.Token)
 }
 
@@ -53,12 +54,12 @@ func createNetlabTopology(t *testing.T, h *Harness, definition string) string {
 
 // netlabRunDir is the run directory of a lab of a netlab topology, where netlab keeps what it generates.
 func netlabRunDir(h *Harness, labId string) string {
-	return filepath.Dir(h.Storage.GetLabTopologyDefinitionFile(labId, netlabDefinitionFile))
+	return filepath.Dir(h.Storage.GetLabFile(labId, netlabDefinitionFile))
 }
 
 // generatedTopologyFile is the containerlab topology netlab generated for a lab.
 func generatedTopologyFile(h *Harness, labId string) string {
-	return h.Storage.GetLabTopologyDefinitionFile(labId, clabDefinitionFile)
+	return h.Storage.GetLabFile(labId, clabDefinitionFile)
 }
 
 // lanBridge returns the name of the bridge of the netlabTopology's LAN, the bridge node of the topology netlab
@@ -122,8 +123,7 @@ func nodeNamesOf(t *testing.T, target *instance.Instance) []string {
 func TestCreateTopology_NetlabTopologiesNeedNetlabToBeEnabled(t *testing.T) {
 	h := NewHarness(t)
 
-	errorResponse := postNetlabTopology(h, netlabTopology).RequireError(http.StatusBadRequest, 3003)
-	assert.Contains(t, errorResponse.Message, "netlab isn't enabled")
+	postNetlabTopology(h, netlabTopology).RequireError(http.StatusBadRequest, netlabDisabledErrorCode)
 }
 
 func TestCreateTopology_KeepsTheTypeItWasCreatedWith(t *testing.T) {
@@ -230,11 +230,24 @@ func TestTopologyPolicy_NetlabTopologiesAreAlwaysUnsafe(t *testing.T) {
 }
 
 func TestCreateLab_NetlabTopologyNeedsNetlabToBeEnabled(t *testing.T) {
-	h := NewHarness(t, WithNetlab())
-	topologyId := createNetlabTopology(t, h, netlabTopology)
+	h := NewHarness(t)
+	topologyId := createNetlabTopologyWhileDisabled(h)
 
-	// netlab was turned off after the topology was created
-	h.Config.Deployment.Netlab.Enabled = false
+	createLabOf(h, topologyId, "netlab", h.Seed.Admin.Token).
+		RequireError(http.StatusBadRequest, netlabDisabledErrorCode)
+}
 
-	createLabOf(h, topologyId, "netlab", h.Seed.Admin.Token).RequireError(http.StatusBadRequest, 3003)
+// createNetlabTopologyWhileDisabled stores a netlab topology the server has from when netlab was enabled.
+func createNetlabTopologyWhileDisabled(h *Harness) string {
+	topologyId := uuid.NewString()
+	h.createTopologyOfType(
+		topology.Types.Netlab,
+		topologyId,
+		netlabTopology,
+		EmptyTopologyAnnotations,
+		h.Seed.PublicBoth,
+		h.Seed.Admin,
+	)
+
+	return topologyId
 }

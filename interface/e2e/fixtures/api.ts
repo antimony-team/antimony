@@ -217,6 +217,7 @@ export class AntimonyApi {
     annotations = '{}',
   ): Promise<string> {
     return this.call<string>('POST', '/topologies', {
+      type: 'containerlab',
       collectionId,
       definition,
       annotations,

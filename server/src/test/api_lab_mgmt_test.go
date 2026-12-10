@@ -36,7 +36,8 @@ type labMgmt struct {
 func runMgmt(t *testing.T, h *Harness, labId string, definitionFile string) labMgmt {
 	t.Helper()
 
-	_, definition, err := h.Storage.GetLabEnvironment(labId, definitionFile)
+	var definition string
+	_, err := h.Storage.ReadLabFile(labId, definitionFile, &definition)
 	require.NoError(t, err)
 
 	var parsed struct {

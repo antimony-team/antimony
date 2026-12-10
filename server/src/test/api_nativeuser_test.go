@@ -155,6 +155,7 @@ func TestCreateNativeUser_PermissionsFollowTheCollectionFlags(t *testing.T) {
 			Annotations:  ptr(EmptyTopologyAnnotations),
 			SyncUrl:      ptr(""),
 			CollectionId: ptr(h.Seed.PublicRW.UUID),
+			Type:         topology.Types.Containerlab,
 		}, token).RequireStatus(http.StatusOK)
 	})
 
@@ -164,6 +165,7 @@ func TestCreateNativeUser_PermissionsFollowTheCollectionFlags(t *testing.T) {
 			Annotations:  ptr(EmptyTopologyAnnotations),
 			SyncUrl:      ptr(""),
 			CollectionId: ptr(h.Seed.Private.UUID),
+			Type:         topology.Types.Containerlab,
 		}, token).RequireError(http.StatusForbidden, 403)
 	})
 

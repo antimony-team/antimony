@@ -59,6 +59,7 @@ func TestCreateTopology_AFailedWriteLeavesNoTopologyBehind(t *testing.T) {
 		Annotations:  ptr(EmptyTopologyAnnotations),
 		SyncUrl:      ptr(""),
 		CollectionId: ptr(h.Seed.PublicBoth.UUID),
+		Type:         topology.Types.Containerlab,
 	}, h.Seed.Admin.Token).RequireError(http.StatusInternalServerError, storageErrorCode)
 
 	var after []transport.TopologyOut

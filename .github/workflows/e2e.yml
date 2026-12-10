@@ -17,6 +17,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # The netlab of the server image (see server/Dockerfile)
+  NETLAB_PACKAGE: networklab @ https://github.com/ipspace/netlab/archive/d98af4bb2b62937aef299ea6bbc6eee94145648c.tar.gz
+
 # A newer push to the same branch or pull request replaces a run that is still going
 concurrency:
   group: e2e-${{ github.ref }}
@@ -179,7 +183,7 @@ jobs:
 
       # The server starts with netlab, which is on by default
       - name: Install netlab
-        run: pipx install networklab==26.12
+        run: pipx install "$NETLAB_PACKAGE"
 
       - name: Run end-to-end tests
         run: yarn e2e
@@ -251,7 +255,7 @@ jobs:
 
       # The server starts with netlab, which is on by default
       - name: Install netlab
-        run: pipx install networklab==26.12
+        run: pipx install "$NETLAB_PACKAGE"
 
       - name: Run end-to-end tests
         run: yarn e2e:provider

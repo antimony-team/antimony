@@ -7,7 +7,12 @@ import {DataBinder} from '@sb/lib/stores/data-binder/data-binder';
 import {RootStore} from '@sb/lib/stores/root-store';
 import {SchemaStore} from '@sb/lib/stores/schema-store';
 import {TopologyStore} from '@sb/lib/stores/topology-store';
-import {BindFile, Topology, TopologyOut} from '@sb/types/domain/topology';
+import {
+  BindFile,
+  Topology,
+  TopologyOut,
+  TopologyType,
+} from '@sb/types/domain/topology';
 import {Result} from '@sb/types/result';
 
 const clabValidator = new Ajv({strict: false}).compile({
@@ -31,6 +36,7 @@ function topologyOut(
 ): TopologyOut {
   return {
     id,
+    type: TopologyType.Containerlab,
     collectionId: 'collection',
     creator: {id: 'creator', name: 'creator'},
     definition: definition(id),

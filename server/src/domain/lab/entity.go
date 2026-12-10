@@ -46,8 +46,9 @@ type Lab struct {
 	// TopologyType is the type of the topology the lab was created from, which decides how the lab is deployed.
 	TopologyType topology.Type `gorm:"not null"`
 
-	// TopologyDefinition is the topology definition YAML of the lab. It is the topology's definition at the time the
-	// lab was created.
+	// TopologyDefinition is the containerlab topology YAML the lab deploys. It is made when the lab is created, from
+	// the topology's definition with the lab's instance name and management network, or by netlab for a netlab
+	// topology.
 	TopologyDefinition string `gorm:"not null"`
 
 	// TopologyAnnotations is the topology annotations JSON of the lab. It is the topology's annotations at the time the

@@ -18,5 +18,8 @@ func RegisterRoutes(route *gin.Engine, handler *Handler, authManager *auth.Manag
 		routes.POST("/:topologyId/files", handler.CreateBindFile)
 		routes.PATCH("/:topologyId/files/:fileId", handler.UpdateBindFile)
 		routes.DELETE("/:topologyId/files/:fileId", handler.DeleteBindFile)
+
+		routes.GET("/:topologyId/netlab/generated", handler.GetNetlabOutput)
+		routes.POST("/:topologyId/netlab/generated", handler.GenerateNetlabOutput)
 	}
 }

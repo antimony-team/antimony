@@ -37,7 +37,8 @@ type (
 
 		CreateNetlabTopology(
 			ctx context.Context,
-			lab *Lab,
+			labId string,
+			instanceName string,
 			netlabTopologyFile string,
 			labRunDirectory string,
 			subnets mgmt.Subnets,
@@ -161,13 +162,26 @@ func (s *Service) Create(ctx context.Context, req LabIn, authUser auth.Authentic
 	}
 
 	if labTopology.Type == topology.Types.Netlab && !s.config.Deployment.Netlab.Enabled {
-		return "", fmt.Errorf("%w: netlab isn't enabled on this server", utils.ErrInvalidTopology)
+		return "", utils.ErrNetlabDisabled
 	}
 
-	topologyDefinitionString, topologyAnnotationsString, _, err := s.topologyService.LoadTopology(
-		labTopology,
-		[]topology.BindFile{},
-	)
+	// This is the original topology file for any type of topology
+	var topologyDefinitionString string
+
+	if labTopology.Type == topology.Types.Netlab {
+		err = s.storageManager.ReadTopologyFile(
+			labTopology.UUID,
+			storage.NetlabTopologyFile,
+			&topologyDefinitionString,
+		)
+	} else {
+		err = s.storageManager.ReadTopologyFile(
+			labTopology.UUID,
+			storage.ClabTopologyFile,
+			&topologyDefinitionString,
+		)
+	}
+
 	if err != nil {
 		log.Error(
 			"Failed to read definition of topology at lab creation",
@@ -177,7 +191,7 @@ func (s *Service) Create(ctx context.Context, req LabIn, authUser auth.Authentic
 		return "", utils.ErrAntimony
 	}
 
-	bindFiles, err := s.topologyRepo.GetBindFileForTopology(ctx, labTopology.UUID)
+	bindFiles, err := s.topologyRepo.GetBindFilesForTopology(ctx, labTopology.UUID)
 	if err != nil {
 		log.Error(
 			"Failed to get bind files for topology at lab creation",
@@ -207,21 +221,11 @@ func (s *Service) Create(ctx context.Context, req LabIn, authUser auth.Authentic
 		return "", utils.ErrUnsafeTopology
 	}
 
-	labUuid := utils.GenerateUuid()
-	lab := &Lab{
-		UUID:                labUuid,
-		Name:                *req.Name,
-		StartTime:           *req.StartTime,
-		EndTime:             req.EndTime,
-		Creator:             *creator,
-		Topology:            *labTopology,
-		Collection:          labTopology.Collection,
-		TopologyName:        labTopology.Name,
-		TopologyType:        labTopology.Type,
-		TopologyDefinition:  topologyDefinitionString,
-		TopologyAnnotations: topologyAnnotationsString,
-		InstanceName:        generateInstanceName(),
-	}
+	labId := utils.GenerateUuid()
+	instanceName := generateInstanceName()
+
+	var mgmtIpv4 *string
+	var mgmtIpv6 *string
 
 	// The labs on Docker get management subnets of their own, clabernetes runs every lab in a namespace of its own
 	var subnets mgmt.Subnets
@@ -232,8 +236,15 @@ func (s *Service) Create(ctx context.Context, req LabIn, authUser auth.Authentic
 		defer s.releaseMgmtSubnets(subnets)
 	}
 
-	if err := s.createLabEnvironment(ctx, lab, subnets); err != nil {
-		s.removeLabEnvironment(lab)
+	if mgmtIpv4, mgmtIpv6, err = s.createLabEnvironment(
+		ctx,
+		labId,
+		labTopology.UUID,
+		labTopology.Type,
+		instanceName,
+		subnets,
+	); err != nil {
+		s.removeLabEnvironment(labId)
 
 		if errors.Is(err, utils.ErrInvalidTopology) {
 			return "", err
@@ -248,15 +259,50 @@ func (s *Service) Create(ctx context.Context, req LabIn, authUser auth.Authentic
 		return "", utils.ErrAntimony
 	}
 
+	var topologyAnnotationsString string
+	_, err = s.storageManager.ReadLabFile(labId, storage.ClabTopologyFile, &topologyDefinitionString)
+	if err == nil {
+		_, err = s.storageManager.ReadLabFile(labId, storage.ClabAnnotationsFile, &topologyAnnotationsString)
+	}
+
+	if err != nil {
+		s.removeLabEnvironment(labId)
+
+		log.Error(
+			"Failed to read lab topology from lab environment",
+			"topology", labTopology.UUID,
+			"error", err.Error(),
+		)
+
+		return "", utils.ErrFileStorage
+	}
+
+	lab := &Lab{
+		UUID:                labId,
+		Name:                *req.Name,
+		StartTime:           *req.StartTime,
+		EndTime:             req.EndTime,
+		Creator:             *creator,
+		Topology:            *labTopology,
+		Collection:          labTopology.Collection,
+		TopologyName:        labTopology.Name,
+		TopologyType:        labTopology.Type,
+		TopologyDefinition:  topologyDefinitionString,
+		TopologyAnnotations: topologyAnnotationsString,
+		InstanceName:        instanceName,
+		MgmtIPv4:            mgmtIpv4,
+		MgmtIPv6:            mgmtIpv6,
+	}
+
 	if err := s.repo.Create(ctx, lab); err != nil {
-		s.removeLabEnvironment(lab)
+		s.removeLabEnvironment(labId)
 		return "", err
 	}
 
 	// Publish that a new lab has been created for the scheduler
 	s.labEventBus.Publish("lab.created", lab)
 
-	return labUuid, nil
+	return labId, nil
 }
 
 func (s *Service) Update(ctx context.Context, req LabInPartial, labId string, authUser auth.AuthenticatedUser) error {
@@ -379,7 +425,7 @@ func (s *Service) deleteLab(ctx context.Context, lab *Lab) error {
 		}
 	}
 
-	if err := s.storageManager.DeleteRunEnvironment(lab.UUID); err != nil {
+	if err := s.storageManager.DeleteLabEnvironment(lab.UUID); err != nil {
 		s.statusMessageNamespace.SendToAdmins(*statusmessage.Warning(
 			"Lab Manager", fmt.Sprintf("Failed to remove run environment for %s: %s", lab.Name, err.Error()),
 			"Failed to remove run environment", "lab", lab.UUID, "instance", lab.InstanceName, "topo", lab.Topology.Name,
@@ -398,81 +444,88 @@ func (s *Service) deleteLab(ctx context.Context, lab *Lab) error {
 // The containerlab topology the lab deploys gets the lab's management network: Antimony writes it into a containerlab
 // topology, and netlab create generates the one of a netlab topology with it. The lab keeps the subnets its containerlab
 // topology uses.
-func (s *Service) createLabEnvironment(ctx context.Context, lab *Lab, subnets mgmt.Subnets) error {
+func (s *Service) createLabEnvironment(
+	ctx context.Context,
+	labId string,
+	topologyId string,
+	topologyType topology.Type,
+	instanceName string,
+	subnets mgmt.Subnets,
+) (*string, *string, error) {
 	var err error
 	var labRunDirectory string
 	var definitionString string
 
 	hasMgmtSubnets := subnets.IPv4.IsValid()
 
-	if labRunDirectory, err = s.storageManager.CreateLabEnvironment(lab.Topology.UUID, lab.UUID); err != nil {
-		return err
+	if labRunDirectory, err = s.storageManager.CreateLabEnvironment(topologyId, labId); err != nil {
+		return nil, nil, err
 	}
 
-	if lab.TopologyType == topology.Types.Netlab {
-		netlabTopologyFile := s.storageManager.GetLabTopologyDefinitionFile(
-			lab.UUID,
+	if topologyType == topology.Types.Netlab {
+		netlabTopologyFile := s.storageManager.GetLabFile(
+			labId,
 			storage.NetlabTopologyFile,
 		)
 
 		if definitionString, err = s.runtimeService.CreateNetlabTopology(
 			ctx,
-			lab,
+			labId,
+			instanceName,
 			netlabTopologyFile,
 			labRunDirectory,
 			subnets,
 		); err != nil {
-			return err
+			return nil, nil, err
 		}
 	} else {
 		if err = s.storageManager.ReadTopology(
-			lab.Topology.UUID,
+			topologyId,
 			storage.ClabTopologyFile,
 			&definitionString,
 			new(string),
 		); err != nil {
-			return err
+			return nil, nil, err
 		}
 
 		// The containerlab backend requires renaming of the topology in the definition, since containerlab can't run
 		// multiple labs with the same name. Netlab doesn't require this, as we pass the name to netlab create instead.
 		if definitionString, err = s.renameTopology(
 			definitionString,
-			lab.InstanceName,
+			instanceName,
 		); err != nil {
-			return err
+			return nil, nil, err
 		}
 
 		if hasMgmtSubnets {
-			if definitionString, err = mgmt.Set(definitionString, lab.InstanceName, subnets); err != nil {
-				return err
+			if definitionString, err = mgmt.Set(definitionString, instanceName, subnets); err != nil {
+				return nil, nil, err
 			}
 		}
 
-		if err = s.storageManager.WriteLabTopology(lab.UUID, storage.ClabTopologyFile, definitionString); err != nil {
-			return err
+		if err = s.storageManager.WriteLabTopology(labId, storage.ClabTopologyFile, definitionString); err != nil {
+			return nil, nil, err
 		}
 	}
 
 	if hasMgmtSubnets {
 		reserved, err := mgmt.Reserved(s.config.Deployment.Mgmt, subnets, definitionString)
 		if err != nil {
-			return err
+			return nil, nil, err
 		}
 
-		lab.MgmtIPv4 = prefixString(reserved.IPv4)
-		lab.MgmtIPv6 = prefixString(reserved.IPv6)
+		return prefixString(reserved.IPv4), prefixString(reserved.IPv6), nil
 	}
 
-	return nil
+	return nil, nil, nil
 }
 
 // removeLabEnvironment removes the run directory of a lab that couldn't be created.
-func (s *Service) removeLabEnvironment(lab *Lab) {
-	if err := s.storageManager.DeleteRunEnvironment(lab.UUID); err != nil {
+func (s *Service) removeLabEnvironment(labId string) {
+	if err := s.storageManager.DeleteLabEnvironment(labId); err != nil {
 		log.Warn(
 			"Failed to remove run environment of lab that couldn't be created",
-			"lab", lab.UUID,
+			"lab", labId,
 			"error", err.Error(),
 		)
 	}

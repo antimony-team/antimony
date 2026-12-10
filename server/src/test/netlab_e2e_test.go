@@ -46,7 +46,7 @@ func (e *e2eEnv) createNetlabLab(t *testing.T) string {
 		RequireOk(&labId)
 
 	instanceName := e.instanceName(t, labId)
-	topologyFile := e.Storage.GetLabTopologyDefinitionFile(labId, clabDefinitionFile)
+	topologyFile := e.Storage.GetLabFile(labId, clabDefinitionFile)
 
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), e.timeout)

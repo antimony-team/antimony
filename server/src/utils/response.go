@@ -36,6 +36,10 @@ func CreateErrorResponse(err error) (int, ErrorResponse) {
 		return http.StatusBadRequest, ErrorResponse{Code: 3004, Message: err.Error()}
 	case errors.Is(err, ErrUnsafeTopology):
 		return http.StatusBadRequest, ErrorResponse{Code: 3005, Message: err.Error()}
+	case errors.Is(err, ErrNotNetlabTopology):
+		return http.StatusBadRequest, ErrorResponse{Code: 3006, Message: err.Error()}
+	case errors.Is(err, ErrNetlabDisabled):
+		return http.StatusBadRequest, ErrorResponse{Code: 3007, Message: err.Error()}
 	case errors.Is(err, ErrBindFileExists):
 		return http.StatusBadRequest, ErrorResponse{Code: 4001, Message: err.Error()}
 	case errors.Is(err, ErrInvalidBindFilePath):
@@ -102,6 +106,8 @@ func CreateSocketErrorResponse(err error) ErrorResponse {
 		return ErrorResponse{Code: 5012, Message: err.Error()}
 	case errors.Is(err, ErrLabOperationInProgress):
 		return ErrorResponse{Code: 5013, Message: err.Error()}
+	case errors.Is(err, ErrNetlabDisabled):
+		return ErrorResponse{Code: 5014, Message: err.Error()}
 
 	// Node errors
 	case errors.Is(err, ErrNodeNotFound):

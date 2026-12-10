@@ -292,6 +292,21 @@ definitions:
       filePath:
         type: string
     type: object
+  topology.NetlabGenerateOut:
+    properties:
+      generatedClabTopology:
+        description: GeneratedClabTopology is the containerlab topology netlab generated,
+          which a lab of the definition deploys.
+        type: string
+      generatedNetlabTopology:
+        description: GeneratedNetlabTopology is netlab's transformed topology without
+          netlab's defaults, as netlab wrote it to netlab.json.
+        type: object
+      originalDefinition:
+        description: OriginalDefinition is the original definition of the topology
+          that netlab generated from.
+        type: string
+    type: object
   topology.TopologyIn:
     properties:
       annotations:
@@ -303,15 +318,13 @@ definitions:
       syncUrl:
         type: string
       type:
-        allOf:
-        - $ref: '#/definitions/topology.Type'
-        description: Type is the type of the definition, containerlab if it's missing.
-          It can't be changed later.
+        $ref: '#/definitions/topology.Type'
     required:
     - annotations
     - collectionId
     - definition
     - syncUrl
+    - type
     type: object
   topology.TopologyInPartial:
     properties:
@@ -524,6 +537,11 @@ definitions:
     properties:
       payload:
         type: string
+    type: object
+  utils.OkResponse-topology_NetlabGenerateOut:
+    properties:
+      payload:
+        $ref: '#/definitions/topology.NetlabGenerateOut'
     type: object
   utils.OkResponse-transport_LabOut:
     properties:
@@ -1136,6 +1154,75 @@ paths:
       summary: Update an existing bind file of a topology
       tags:
       - bindFiles
+  /topologies/{topologyId}/netlab/generated:
+    get:
+      description: While netlab generates the output, the request waits for it.
+      parameters:
+      - description: The ID of the netlab topology
+        in: path
+        name: topologyId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: The output, null if netlab hasn't generated any yet
+          schema:
+            $ref: '#/definitions/utils.OkResponse-topology_NetlabGenerateOut'
+        "400":
+          description: The topology isn't a netlab topology, or netlab isn't enabled.
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "401":
+          description: The user isn't authorized
+        "404":
+          description: The requested topology was not found.
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "498":
+          description: The provided access token is not valid
+      security:
+      - BasicAuth: []
+      summary: Get the output netlab last generated for a netlab topology
+      tags:
+      - topologies
+    post:
+      description: |-
+        netlab only runs if the definition or the files of the topology changed since it last generated the output, or
+        if the server restarted since. Otherwise, that output is returned.
+        If netlab fails, the error has netlab's output, and the output netlab generated before stays as it is.
+      parameters:
+      - description: The ID of the netlab topology
+        in: path
+        name: topologyId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/utils.OkResponse-topology_NetlabGenerateOut'
+        "400":
+          description: The topology isn't a netlab topology, netlab isn't enabled,
+            or netlab failed on it.
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "401":
+          description: The user isn't authorized
+        "403":
+          description: Access to the resource was denied. Details in the request body.
+          schema:
+            $ref: '#/definitions/utils.ErrorResponse'
+        "498":
+          description: The provided access token is not valid
+      security:
+      - BasicAuth: []
+      summary: Run netlab create on the saved definition of a netlab topology
+      tags:
+      - topologies
   /users:
     post:
       consumes:

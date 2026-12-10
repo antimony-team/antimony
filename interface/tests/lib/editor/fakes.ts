@@ -17,6 +17,7 @@ import {
   Topology,
   TopologyAnnotations,
   TopologyIn,
+  TopologyType,
 } from '@sb/types/domain/topology';
 import {TopologyDefinition} from '@sb/types/domain/topology-definition';
 import {Result} from '@sb/types/result';
@@ -65,6 +66,7 @@ export function createTopology(
   return observable(
     {
       id,
+      type: TopologyType.Containerlab,
       collectionId: 'collection-id',
       creator: {id: 'user-id', name: 'user'},
       syncUrl: '',

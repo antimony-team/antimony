@@ -325,6 +325,7 @@ export class TopologyStore extends DataStore<
     return observable(
       {
         id: input.id,
+        type: input.type,
         collectionId: input.collectionId,
         creator: input.creator,
         syncUrl: input.syncUrl,

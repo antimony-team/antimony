@@ -21,7 +21,7 @@ import {
 import {createTopologyTemplate} from '@sb/lib/topology-template';
 import {DialogAction, DialogState} from '@sb/lib/utils/hooks';
 import {fetchSyncUrl} from '@sb/lib/utils/utils';
-import {Topology, TopologyIn} from '@sb/types/domain/topology';
+import {Topology, TopologyIn, TopologyType} from '@sb/types/domain/topology';
 import {ErrorCodes} from '@sb/types/error-codes';
 
 export interface TopologyEditDialogState {
@@ -162,6 +162,7 @@ const TopologyEditDialog = observer((props: TopologyEditDialogProps) => {
     } else if (props.dialogState.state.action === DialogAction.Add) {
       const newTopology: TopologyIn = {
         ...createTopologyTemplate(editingTopology.name),
+        type: TopologyType.Containerlab,
         collectionId: editingTopology.collectionId,
         syncUrl: '',
       };
@@ -174,6 +175,7 @@ const TopologyEditDialog = observer((props: TopologyEditDialogProps) => {
       );
 
       const newTopology: TopologyIn = {
+        type: currentTopology.type,
         definition: newTopologyDefinition.toString(),
         annotations: serializeAnnotations(currentTopology.annotations),
         syncUrl: editingTopology.syncUrl,

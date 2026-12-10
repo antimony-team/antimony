@@ -109,6 +109,20 @@ tasks:
         --pid host
         antimony-server:dev -sqlite=true -config=./config.yml
 
+  setup-netlab:
+    desc: Installs netlab and the Ansible it configures the nodes with, like in the server image, with uv
+    dir: '.'
+    vars:
+      # The netlab of the server image (see Dockerfile)
+      NETLAB_PACKAGE: 'networklab @ https://github.com/ipspace/netlab/archive/d98af4bb2b62937aef299ea6bbc6eee94145648c.tar.gz'
+    cmds:
+      # Ansible goes into netlab's environment, where netlab checks its version
+      - >-
+        uv tool install --force "{{.NETLAB_PACKAGE}}"
+        --with "ansible<=11.10" --with-executables-from ansible-core
+        --with paramiko --with netmiko --with ncclient --with pynacl --with lxml
+        --with textfsm --with ttp --with jmespath --with ntc-templates
+
   setup-kind:
     dir: '.'
     cmds:
@@ -158,7 +172,7 @@ tasks:
         -test.coverprofile=../coverage/e2e-containerlab-server.out
 
   test-e2e-netlab:
-    desc: netlab e2e tests against containerlab on this Docker host, run as root. They need netlab with netlab up --phase
+    desc: netlab e2e tests against containerlab on this Docker host, run as root. They need netlab and Ansible (see setup-netlab)
     dir: './src'
     env:
       CGO_ENABLED: '1'

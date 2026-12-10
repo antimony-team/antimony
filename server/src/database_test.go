@@ -30,8 +30,9 @@ func TestAddTopologyTypes_UpgradesADatabaseWithoutTopologyTypes(t *testing.T) {
 		"INSERT INTO topologies (uuid, name, collection_id, creator_id) VALUES ('topology', 'topology', 1, 1)",
 	).Error)
 	require.NoError(t, db.Exec(
-		"INSERT INTO labs (uuid, name, start_time, topology_id, collection_id, creator_id) "+
-			"VALUES ('lab', 'lab', CURRENT_TIMESTAMP, 1, 1, 1)",
+		"INSERT INTO labs (uuid, name, start_time, topology_id, collection_id, creator_id, "+
+			"topology_name, topology_definition, topology_annotations) "+
+			"VALUES ('lab', 'lab', CURRENT_TIMESTAMP, 1, 1, 1, 'topology', '', '')",
 	).Error)
 
 	require.NoError(t, addTopologyTypes(db))

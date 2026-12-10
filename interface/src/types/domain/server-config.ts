@@ -16,4 +16,9 @@ export type CaptureConfig = {
 
 export type DeploymentConfig = {
   provider: string;
+  netlab: NetlabConfig;
+};
+
+export type NetlabConfig = {
+  enabled: boolean;
 };

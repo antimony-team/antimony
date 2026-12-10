@@ -1,6 +1,8 @@
 package topology
 
 import (
+	"encoding/json"
+
 	"gorm.io/gorm"
 
 	"github.com/antimony-team/antimony/server/src/utils"
@@ -63,13 +65,11 @@ func (t Type) DefinitionFileName() string {
 }
 
 type TopologyIn struct {
+	Type         Type    `json:"type"         binding:"required"`
 	Definition   *string `json:"definition"   binding:"required"`
 	Annotations  *string `json:"annotations"  binding:"required"`
 	SyncUrl      *string `json:"syncUrl"      binding:"required"`
 	CollectionId *string `json:"collectionId" binding:"required"`
-
-	// Type is the type of the definition, containerlab if it's missing. It can't be changed later.
-	Type *Type `json:"type"`
 }
 
 type TopologyInPartial struct {
@@ -90,6 +90,18 @@ type TopologyFull struct {
 	BindFiles        []BindFileFull
 	LastDeployFailed bool
 	PolicyFindings   []policy.Finding
+}
+
+// NetlabGenerateOut is what netlab create last generated for a netlab topology.
+type NetlabGenerateOut struct {
+	// OriginalDefinition is the original definition of the topology that netlab generated from.
+	OriginalDefinition string `json:"originalDefinition"`
+
+	// GeneratedClabTopology is the containerlab topology netlab generated, which a lab of the definition deploys.
+	GeneratedClabTopology string `json:"generatedClabTopology"`
+
+	// GeneratedNetlabTopology is netlab's transformed topology without netlab's defaults, as netlab wrote it to netlab.json.
+	GeneratedNetlabTopology json.RawMessage `json:"generatedNetlabTopology" swaggertype:"object"`
 }
 
 type BindFile struct {
