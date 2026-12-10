@@ -79,9 +79,9 @@ if [[ -z "${SB_E2E_BACKEND_IMAGE:-}" ]]; then
     exec env "${server_env[@]}" ./antimony-server "${server_args[@]}" >"$log_file" 2>&1
   fi
 
-  # sudo passes SIGTERM on to the server
+  # sudo passes SIGTERM on to the server. It resets PATH, which the server needs to find netlab.
   echo "Running the server as root for $provider"
-  exec sudo -n -E env "${server_env[@]}" ./antimony-server "${server_args[@]}" >"$log_file" 2>&1
+  exec sudo -n -E env PATH="$PATH" "${server_env[@]}" ./antimony-server "${server_args[@]}" >"$log_file" 2>&1
 fi
 
 image="$SB_E2E_BACKEND_IMAGE"

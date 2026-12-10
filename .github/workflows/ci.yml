@@ -123,6 +123,10 @@ jobs:
       - name: Build
         run: task build
 
+      # The server starts with netlab, which is on by default
+      - name: Install netlab
+        run: pipx install networklab==26.12
+
       - name: Check the server starts
         run: test/smoke.sh build
 
@@ -151,7 +155,7 @@ jobs:
 
       # The netlab tests run the real netlab create on the dummy provider, a stub stands in for netlab up and netlab down
       - name: Install netlab
-        run: pipx install networklab==26.11
+        run: pipx install networklab==26.12
 
       - name: Run Test
         run: task test-race

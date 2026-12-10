@@ -12,7 +12,7 @@ deployment:
   provider: containerlab
   # Enabling the netlab backend allows for the deployment netlab topologies, whose labs netlab generates and configures.
   # Note: Netlab will also use the specified provider under the hood to deploy the labs. The clabernetes provider isn't
-  # supported yet.
+  # supported yet, so set this to false with it.
   netlab:
     # Default: true
     enabled: true

@@ -25,6 +25,18 @@ RUN CGO_ENABLED=1 go build \
 FROM alpine:3.24
 WORKDIR /app
 
+# netlab generates and configures the labs of netlab topologies. It configures
+# the nodes with Ansible, which reaches them through Docker, SSH or the network
+# device libraries that netlab's own Ansible installer adds.
+ARG NETLAB_VERSION=26.12
+RUN apk add --no-cache python3 docker-cli openssh-client sshpass \
+    && python3 -m venv /opt/netlab \
+    && /opt/netlab/bin/pip install --no-cache-dir \
+        "networklab==${NETLAB_VERSION}" "ansible<=11.10" \
+        paramiko "netmiko[par4]" ncclient pynacl lxml \
+        textfsm ttp jmespath ntc-templates
+ENV PATH="/opt/netlab/bin:$PATH"
+
 COPY --from=build /antimony-server .
 
 EXPOSE 3000

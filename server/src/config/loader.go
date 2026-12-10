@@ -37,7 +37,9 @@ func validate(config *AntimonyConfig) error {
 
 	// netlab's provider for clabernetes isn't released yet
 	if config.Deployment.Netlab.Enabled && config.Deployment.Provider == DeploymentProviders.Clabernetes {
-		return errors.New("deployment.netlab.enabled isn't supported with the clabernetes provider yet")
+		return errors.New(
+			"deployment.netlab.enabled isn't supported with the clabernetes provider yet, set it to false",
+		)
 	}
 
 	return nil
@@ -102,7 +104,7 @@ func defaultConfig() *AntimonyConfig {
 				IPv6Prefix: 64,
 			},
 			Netlab: NetlabConfig{
-				Enabled: false,
+				Enabled: true,
 			},
 		},
 		Server: ServerConfig{

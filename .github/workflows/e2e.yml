@@ -177,6 +177,10 @@ jobs:
         working-directory: server/src
         run: go build -o /dev/null .
 
+      # The server starts with netlab, which is on by default
+      - name: Install netlab
+        run: pipx install networklab==26.12
+
       - name: Run end-to-end tests
         run: yarn e2e
 
@@ -244,6 +248,10 @@ jobs:
       - name: Build the server
         working-directory: server/src
         run: go build -o /dev/null .
+
+      # The server starts with netlab, which is on by default
+      - name: Install netlab
+        run: pipx install networklab==26.12
 
       - name: Run end-to-end tests
         run: yarn e2e:provider

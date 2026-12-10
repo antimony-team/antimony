@@ -98,6 +98,7 @@ Relative paths resolve against the server's working directory. In the Docker ima
 | Key | Default | Description |
 | --- | --- | --- |
 | `provider` | `containerlab` | How labs are deployed: `containerlab` (Docker on the same host), `clabernetes` ([Kubernetes](/docs/deployment/clabernetes/)) or `dummy`. The value is case-sensitive. An unknown value stops the server. |
+| `netlab.enabled` | `true` | Whether [netlab](https://netlab.tools/) topologies can be created and deployed. The server image comes with netlab. A server running outside of it needs netlab installed, or it stops at startup. netlab doesn't support `clabernetes` yet, so with that provider the server only starts if this is `false`. With the [topology policy](/docs/deployment/topology-policy/) on, only admins can generate netlab topologies and create their labs. |
 
 The `dummy` provider deploys nothing. It simulates labs with fake nodes, logs and statistics, which is useful for trying out the interface or running the end-to-end tests. Packet capture isn't available with it.
 

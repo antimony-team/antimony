@@ -4,6 +4,8 @@ server:
   port: 3100
 deployment:
   provider: clabernetes
+  netlab:
+    enabled: false
 auth:
   methods:
     - admin

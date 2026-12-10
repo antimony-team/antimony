@@ -67,11 +67,13 @@ Start from the [Docker deployment](/docs/deployment/docker/). Then:
 
     Antimony uses the kubeconfig's current context. Its user needs the permissions listed under [RBAC](#rbac).
 
-3. **Switch the provider** in `config.yml`:
+3. **Switch the provider** in `config.yml`. netlab is on by default but doesn't support clabernetes yet, so turn it off, or the server doesn't start:
 
     ```yaml title="config.yml"
     deployment:
       provider: clabernetes
+      netlab:
+        enabled: false
     ```
 
 4. **Restart Antimony.**

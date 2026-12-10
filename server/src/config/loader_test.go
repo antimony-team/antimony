@@ -43,6 +43,8 @@ server:
   port: 8080
 deployment:
   provider: clabernetes
+  netlab:
+    enabled: false
 shell:
   userLimit: 3
   timeout: 60
@@ -322,11 +324,11 @@ func TestLoad_RejectsInvalidMgmt(t *testing.T) {
 	}
 }
 
-func TestLoad_NetlabIsDisabledByDefault(t *testing.T) {
+func TestLoad_NetlabIsEnabledByDefault(t *testing.T) {
 	loaded, err := Load(writeConfig(t, "server:\n  port: 9999\n"))
 	require.NoError(t, err)
 
-	assert.False(t, loaded.Deployment.Netlab.Enabled)
+	assert.True(t, loaded.Deployment.Netlab.Enabled)
 }
 
 func TestLoad_NetlabCanBeEnabledWithTheContainerlabAndDummyProviders(t *testing.T) {
@@ -340,6 +342,13 @@ func TestLoad_NetlabCanBeEnabledWithTheContainerlabAndDummyProviders(t *testing.
 			assert.True(t, loaded.Deployment.Netlab.Enabled)
 		})
 	}
+}
+
+func TestLoad_TheClabernetesProviderNeedsNetlabTurnedOff(t *testing.T) {
+	_, err := Load(writeConfig(t, "deployment:\n  provider: clabernetes\n"))
+
+	require.Error(t, err, "netlab is on by default, which clabernetes doesn't support yet")
+	assert.Contains(t, err.Error(), "set it to false")
 }
 
 func TestLoad_NetlabWithTheClabernetesProviderIsAnError(t *testing.T) {
