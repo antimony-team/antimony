@@ -167,6 +167,11 @@ func (m *Manager) DeleteBindFile(topologyId string, filePath string) error {
 	return m.delete(absolutePath)
 }
 
+// DeleteTopology deletes a topology's directory with all of its files.
+func (m *Manager) DeleteTopology(topologyId string) error {
+	return m.delete(filepath.Join(m.storagePath, topologyId))
+}
+
 func (m *Manager) DeleteRunEnvironment(labId string) error {
 	return m.delete(filepath.Join(m.runPath, labId))
 }

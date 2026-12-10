@@ -2,6 +2,7 @@ package test
 
 import (
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -563,6 +564,16 @@ func TestDeleteCollection_DeletesItsTopologies(t *testing.T) {
 
 	_, err := h.TopologyRepo.GetByUuid(t.Context(), TopologyHiddenID)
 	require.ErrorIs(t, err, utils.ErrUuidNotFound, "the topology must be deleted with its collection")
+}
+
+func TestDeleteCollection_DeletesTheFilesOfItsTopologies(t *testing.T) {
+	h := NewHarness(t)
+
+	h.DELETE("/collections/"+h.Seed.Hidden.UUID, h.Seed.Admin.Token).RequireOk(nil)
+
+	storagePath := h.Config.FileSystem.Storage
+	assert.NoDirExists(t, filepath.Join(storagePath, TopologyHiddenID))
+	assert.DirExists(t, filepath.Join(storagePath, TopologyAdminID), "other collections keep their topologies' files")
 }
 
 func TestDeleteCollection_KeepsTheTopologiesOfOtherCollections(t *testing.T) {

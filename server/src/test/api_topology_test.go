@@ -2,6 +2,7 @@ package test
 
 import (
 	"net/http"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -715,20 +716,14 @@ func TestDeleteTopology_DeletingTwiceIsNotFound(t *testing.T) {
 	h.DELETE("/topologies/"+TopologyMemberID, h.Seed.Member.Token).RequireError(http.StatusNotFound, -1)
 }
 
-// TestDeleteTopology_LeavesTheDefinitionOnDisk documents that deleting a topology is a database-only
-// operation: the stored definition and any bind files stay behind in the storage directory.
-//
-// Whether that is intentional (recoverability) or a leak is a product decision, but it is worth
-// knowing that deleting a topology does not reclaim its disk space.
-func TestDeleteTopology_LeavesTheDefinitionOnDisk(t *testing.T) {
+func TestDeleteTopology_DeletesItsFiles(t *testing.T) {
 	h := NewHarness(t)
 
 	h.DELETE("/topologies/"+TopologyAdminID, h.Seed.Admin.Token).RequireOk(nil)
 
-	var onDisk string
-	require.NoError(t, h.Storage.ReadTopology(TopologyAdminID, clabDefinitionFile, &onDisk, new(string)),
-		"the definition file is left behind after the row is deleted")
-	assert.Equal(t, AdminTopologyDefinition, onDisk)
+	storagePath := h.Config.FileSystem.Storage
+	assert.NoDirExists(t, filepath.Join(storagePath, TopologyAdminID))
+	assert.DirExists(t, filepath.Join(storagePath, TopologyMemberID), "the other topologies keep their files")
 }
 
 func TestDeleteTopology_RequiresAuthentication(t *testing.T) {

@@ -136,14 +136,16 @@ func (s *Service) Create(ctx context.Context, req TopologyIn, authUser auth.Auth
 		return "", utils.ErrTopologyNameExists
 	}
 
-	newUuid := utils.GenerateUuid()
-	if err := s.saveTopology(newUuid, topologyType, req.Definition, req.Annotations); err != nil {
-		return "", err
-	}
-
 	creatorUser, err := s.userRepo.GetByUuid(ctx, authUser.UserId)
 	if err != nil {
 		return "", utils.ErrUnauthorized
+	}
+
+	// The files are written before the row, so they're deleted again if the topology can't be created
+	newUuid := utils.GenerateUuid()
+	if err := s.saveTopology(newUuid, topologyType, req.Definition, req.Annotations); err != nil {
+		s.deleteTopologyFiles(newUuid)
+		return "", err
 	}
 
 	err = s.repo.Create(ctx, &Topology{
@@ -155,8 +157,12 @@ func (s *Service) Create(ctx context.Context, req TopologyIn, authUser auth.Auth
 		Creator:          *creatorUser,
 		LastDeployFailed: false,
 	})
+	if err != nil {
+		s.deleteTopologyFiles(newUuid)
+		return "", err
+	}
 
-	return newUuid, err
+	return newUuid, nil
 }
 
 func (s *Service) Update(
@@ -258,6 +264,7 @@ func (s *Service) Delete(ctx context.Context, topologyId string, authUser auth.A
 	}
 
 	s.policyEngine.Forget(topology.UUID)
+	s.deleteTopologyFiles(topology.UUID)
 	return nil
 }
 
@@ -270,9 +277,10 @@ func (s *Service) DeleteTopologiesOfCollection(ctx context.Context, collectionId
 		return err
 	}
 
-	// Make sure the topology engine forgets the topologies
+	// Make sure the policy engine forgets the topologies, and delete their files
 	for i := range topologyIds {
 		s.policyEngine.Forget(topologyIds[i])
+		s.deleteTopologyFiles(topologyIds[i])
 	}
 
 	return nil
@@ -462,6 +470,13 @@ func (s *Service) saveTopology(topologyId string, topologyType Type, definition 
 	}
 
 	return nil
+}
+
+// deleteTopologyFiles deletes the directory of a topology. A failure only leaves its files behind, so it's logged.
+func (s *Service) deleteTopologyFiles(topologyId string) {
+	if err := s.storageManager.DeleteTopology(topologyId); err != nil {
+		log.Errorf("Failed to delete the files of topology %s: %s", topologyId, err.Error())
+	}
 }
 
 func (s *Service) LoadTopology(topology *Topology, bindFiles []BindFile) (string, string, []BindFileFull, error) {
