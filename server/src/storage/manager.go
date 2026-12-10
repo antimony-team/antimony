@@ -174,7 +174,7 @@ func (m *Manager) DeleteRunEnvironment(labId string) error {
 func (m *Manager) setupDirectories() {
 	if _, err := os.ReadDir(m.storagePath); err != nil || !isDirectoryWritable(m.storagePath) {
 		log.Info("Storage directory not found. Creating.", "dir", m.storagePath)
-		if err = os.MkdirAll(m.storagePath, 0750); err != nil {
+		if err = os.MkdirAll(m.storagePath, m.dirPerm); err != nil {
 			log.Fatal("Storage directory is not accessible. Exiting.", "dir", m.storagePath)
 			return
 		}
@@ -182,7 +182,7 @@ func (m *Manager) setupDirectories() {
 
 	if _, err := os.ReadDir(m.runPath); err != nil || !isDirectoryWritable(m.runPath) {
 		log.Info("Run directory not found. Creating.", "dir", m.runPath)
-		if err = os.MkdirAll(m.runPath, 0750); err != nil {
+		if err = os.MkdirAll(m.runPath, m.dirPerm); err != nil {
 			log.Fatal("Run directory is not accessible. Exiting.", "dir", m.runPath)
 			return
 		}
