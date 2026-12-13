@@ -37,14 +37,13 @@ func newNetlabE2EEnv(t *testing.T) *e2eEnv {
 	return e
 }
 
-// createNetlabLab creates a lab of the netlabTopology through the API and returns its id. The lab is destroyed when the
+// createNetlabLab creates a lab of a netlab topology through the API and returns its id. The lab is destroyed when the
 // test ends.
-func (e *e2eEnv) createNetlabLab(t *testing.T) string {
+func (e *e2eEnv) createNetlabLab(t *testing.T, topologyId string, name string) string {
 	t.Helper()
 
 	var labId string
-	createLabOf(e.Harness, createNetlabTopology(t, e.Harness, netlabTopology), "netlab", e.Seed.Admin.Token).
-		RequireOk(&labId)
+	createLabOf(e.Harness, topologyId, name, e.Seed.Admin.Token).RequireOk(&labId)
 
 	instanceName := e.instanceName(t, labId)
 	topologyFile := e.Storage.GetLabFile(labId, clabDefinitionFile)
@@ -107,7 +106,7 @@ func (e *e2eEnv) interfaceAddress(t *testing.T, labId string, node string, intf 
 
 func TestNetlabE2E_LabIsDeployedAndConfigured(t *testing.T) {
 	e := newNetlabE2EEnv(t)
-	labId := e.createNetlabLab(t)
+	labId := e.createNetlabLab(t, createNetlabTopology(t, e.Harness, netlabTopology), "netlab")
 
 	e.deployNetlabLab(t, labId)
 
@@ -132,7 +131,7 @@ func TestNetlabE2E_LabIsDeployedAndConfigured(t *testing.T) {
 
 func TestNetlabE2E_LabCanBeRedeployed(t *testing.T) {
 	e := newNetlabE2EEnv(t)
-	labId := e.createNetlabLab(t)
+	labId := e.createNetlabLab(t, createNetlabTopology(t, e.Harness, netlabTopology), "netlab")
 	e.deployNetlabLab(t, labId)
 
 	e.deployNetlabLab(t, labId)
@@ -140,4 +139,19 @@ func TestNetlabE2E_LabCanBeRedeployed(t *testing.T) {
 	assert.Equal(t, netlabNodes(t, e.Harness, labId), nodeNamesOf(t, e.InstanceService.GetInstance(labId)))
 	assert.Equal(t, instance.InstanceStates.Running, e.InstanceService.GetInstance(labId).State)
 	e.mustExec(t, labId, "a", "ping", "-c", "1", "-W", "2", e.interfaceAddress(t, labId, "b", "eth1"))
+}
+
+func TestNetlabE2E_LabsWithALanRunSideBySide(t *testing.T) {
+	e := newNetlabE2EEnv(t)
+	topologyId := createNetlabTopology(t, e.Harness, netlabTopology)
+	first := e.createNetlabLab(t, topologyId, "first")
+	second := e.createNetlabLab(t, topologyId, "second")
+
+	// The links of both labs to their LAN's bridge have a side on the host, for the same nodes and interfaces
+	e.deployNetlabLab(t, first)
+	e.deployNetlabLab(t, second)
+
+	for _, labId := range []string{first, second} {
+		e.mustExec(t, labId, "a", "ping", "-c", "1", "-W", "2", e.interfaceAddress(t, labId, "b", "eth1"))
+	}
 }

@@ -7,6 +7,7 @@ import (
 	"github.com/charmbracelet/log"
 	"gorm.io/gorm"
 
+	"github.com/antimony-team/antimony/server/src/domain/topology"
 	"github.com/antimony-team/antimony/server/src/utils"
 )
 
@@ -149,6 +150,20 @@ func (r *Repository) GetByCollectionAndName(ctx context.Context, collectionName 
 	}
 
 	return &lab, nil
+}
+
+// GetNetlabInstanceNames returns the instance names of the labs of netlab topologies.
+func (r *Repository) GetNetlabInstanceNames(ctx context.Context) ([]string, error) {
+	var instanceNames []string
+	if err := r.db.WithContext(ctx).
+		Model(&Lab{}).
+		Where("topology_type = ?", topology.Types.Netlab).
+		Pluck("instance_name", &instanceNames).Error; err != nil {
+		log.Errorf("[DB] Failed to fetch instance names of netlab labs. Error: %s", err.Error())
+		return nil, utils.ErrDatabaseError
+	}
+
+	return instanceNames, nil
 }
 
 // GetMgmtSubnets returns the subnets of the labs' management networks they got from the pool.

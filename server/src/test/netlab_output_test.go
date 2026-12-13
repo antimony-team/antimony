@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
+	"github.com/antimony-team/antimony/server/src/deployment/netlab"
 	"github.com/antimony-team/antimony/server/src/domain/topology"
 	"github.com/antimony-team/antimony/server/src/storage"
 )
@@ -92,11 +93,12 @@ func TestGenerateNetlabOutput_ReturnsWhatNetlabGeneratedAndKeepsIt(t *testing.T)
 	for _, node := range []string{"a", "b", "c", "d"} {
 		assert.Equal(t, "linux", nodes[node], "node %s must be in the containerlab topology", node)
 	}
-	assert.Contains(t, nodes, "lan_1", "the LAN must be a bridge named after the topology")
+	assert.Contains(t, nodes, netlab.GetBridgeName(netlab.OutputBridgePrefix, "1"),
+		"the LAN must be a bridge with the name it has in every output")
 
 	var netlabJson map[string]any
 	require.NoError(t, json.Unmarshal(generated.GeneratedNetlabTopology, &netlabJson))
-	assert.Equal(t, "lan", netlabJson["name"])
+	assert.Equal(t, netlab.OutputBridgePrefix, netlabJson["name"])
 	assert.NotContains(t, netlabJson, "defaults", "netlab's defaults must be left out")
 
 	assert.Equal(t, &generated, getNetlabOutput(t, h, topologyId), "the output must be kept")

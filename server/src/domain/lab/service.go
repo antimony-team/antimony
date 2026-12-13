@@ -2,6 +2,7 @@ package lab
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -16,6 +17,7 @@ import (
 	"github.com/antimony-team/antimony/server/src/auth"
 	"github.com/antimony-team/antimony/server/src/config"
 	"github.com/antimony-team/antimony/server/src/deployment/clab/mgmt"
+	"github.com/antimony-team/antimony/server/src/deployment/netlab"
 	"github.com/antimony-team/antimony/server/src/domain/statusmessage"
 	"github.com/antimony-team/antimony/server/src/domain/topology"
 	"github.com/antimony-team/antimony/server/src/domain/user"
@@ -60,10 +62,11 @@ type (
 
 		statusMessageNamespace *socket.OutputNamespace[statusmessage.Message]
 
-		// reservedMgmtSubnets are the management subnets of the labs that are being created, which aren't in the
-		// database yet
-		reservedMgmtSubnets []netip.Prefix
-		mgmtMutex           sync.Mutex
+		// reservedMgmtSubnets and reservedNetlabInstanceNames are taken by the labs that are being created, which aren't
+		// in the database yet
+		reservedMgmtSubnets         []netip.Prefix
+		reservedNetlabInstanceNames []string
+		reservationMutex            sync.Mutex
 	}
 )
 
@@ -222,7 +225,19 @@ func (s *Service) Create(ctx context.Context, req LabIn, authUser auth.Authentic
 	}
 
 	labId := utils.GenerateUuid()
-	instanceName := generateInstanceName()
+
+	var instanceName string
+
+	// For netlab we need to make sure needs to make sure its bridge prefix, which is derrived from a the instance name,
+	// does not collide with the bridge name of an existing instance.
+	if labTopology.Type == topology.Types.Netlab {
+		if instanceName, err = s.reserveNetlabInstanceName(ctx); err != nil {
+			return "", err
+		}
+		defer s.releaseNetlabInstanceName(instanceName)
+	} else {
+		instanceName = generateInstanceName()
+	}
 
 	var mgmtIpv4 *string
 	var mgmtIpv6 *string
@@ -478,6 +493,10 @@ func (s *Service) createLabEnvironment(
 		); err != nil {
 			return nil, nil, err
 		}
+
+		if err = s.renameNetlabBridges(labId, definitionString); err != nil {
+			return nil, nil, err
+		}
 	} else {
 		if err = s.storageManager.ReadTopology(
 			topologyId,
@@ -534,8 +553,8 @@ func (s *Service) removeLabEnvironment(labId string) {
 // reserveMgmtSubnets reserves the first free subnets of the pool of the labs' management networks for a lab that is
 // being created, until releaseMgmtSubnets. Once the lab is in the database, its subnets are taken there.
 func (s *Service) reserveMgmtSubnets(ctx context.Context) (mgmt.Subnets, error) {
-	s.mgmtMutex.Lock()
-	defer s.mgmtMutex.Unlock()
+	s.reservationMutex.Lock()
+	defer s.reservationMutex.Unlock()
 
 	taken, err := s.repo.GetMgmtSubnets(ctx)
 	if err != nil {
@@ -552,12 +571,124 @@ func (s *Service) reserveMgmtSubnets(ctx context.Context) (mgmt.Subnets, error) 
 }
 
 func (s *Service) releaseMgmtSubnets(subnets mgmt.Subnets) {
-	s.mgmtMutex.Lock()
-	defer s.mgmtMutex.Unlock()
+	s.reservationMutex.Lock()
+	defer s.reservationMutex.Unlock()
 
 	s.reservedMgmtSubnets = slices.DeleteFunc(s.reservedMgmtSubnets, func(subnet netip.Prefix) bool {
 		return subnet == subnets.IPv4 || subnet == subnets.IPv6
 	})
+}
+
+// reserveNetlabInstanceName reserves a new instance name for a lab of a netlab topology that is being created, until
+// releaseNetlabInstanceName is called. netlab names the bridges of a lab's LANs and the host side of the links to them
+// after parts of the instance name, so no other netlab lab may have the same multilab id (see netlab.GetMultilabId).
+func (s *Service) reserveNetlabInstanceName(ctx context.Context) (string, error) {
+	s.reservationMutex.Lock()
+	defer s.reservationMutex.Unlock()
+
+	taken, err := s.repo.GetNetlabInstanceNames(ctx)
+	if err != nil {
+		return "", err
+	}
+	taken = append(taken, s.reservedNetlabInstanceNames...)
+
+	for {
+		instanceName := generateInstanceName()
+		if !slices.ContainsFunc(taken, func(name string) bool {
+			return netlab.GetMultilabId(name) == netlab.GetMultilabId(instanceName)
+		}) {
+			s.reservedNetlabInstanceNames = append(s.reservedNetlabInstanceNames, instanceName)
+			return instanceName, nil
+		}
+	}
+}
+
+func (s *Service) releaseNetlabInstanceName(instanceName string) {
+	s.reservationMutex.Lock()
+	defer s.reservationMutex.Unlock()
+
+	s.reservedNetlabInstanceNames = slices.DeleteFunc(s.reservedNetlabInstanceNames, func(name string) bool {
+		return name == instanceName
+	})
+}
+
+// renameNetlabBridges gives the bridges in a netlab lab's annotations the names netlab gave them in the lab. The lab's
+// annotations are its topology's, where the bridges have the names of the topology's netlab output.
+func (s *Service) renameNetlabBridges(labId string, definitionString string) error {
+	var definition struct {
+		Name     string `yaml:"name"`
+		Topology struct {
+			Nodes map[string]struct {
+				Kind string `yaml:"kind"`
+			} `yaml:"nodes"`
+		} `yaml:"topology"`
+	}
+	if err := yaml.Unmarshal([]byte(definitionString), &definition); err != nil {
+		return err
+	}
+
+	// The bridges netlab names itself are made of the lab's name and the link index of their LAN
+	renames := map[string]string{}
+	for nodeName, node := range definition.Topology.Nodes {
+		if node.Kind != "bridge" && node.Kind != "ovs-bridge" {
+			continue
+		}
+		if linkIndex, ok := strings.CutPrefix(nodeName, netlab.GetBridgePrefix(definition.Name)+"_"); ok {
+			renames[netlab.GetBridgeName(netlab.OutputBridgePrefix, linkIndex)] = nodeName
+		}
+	}
+
+	var annotationsString string
+	if _, err := s.storageManager.ReadLabFile(labId, storage.ClabAnnotationsFile, &annotationsString); err != nil {
+		return err
+	}
+
+	var annotations any
+	if err := json.Unmarshal([]byte(annotationsString), &annotations); err != nil {
+		return err
+	}
+
+	if !renameStrings(annotations, renames) {
+		return nil
+	}
+
+	renamed, err := json.Marshal(annotations)
+	if err != nil {
+		return err
+	}
+
+	return s.storageManager.WriteLabTopology(labId, storage.ClabAnnotationsFile, string(renamed))
+}
+
+// renameStrings replaces the strings in a decoded JSON value that are keys of the renames with their values, and
+// reports whether it replaced any.
+func renameStrings(value any, renames map[string]string) bool {
+	renamed := false
+	rename := func(element any) any {
+		if name, ok := element.(string); ok {
+			if newName, ok := renames[name]; ok {
+				renamed = true
+				return newName
+			}
+		} else if renameStrings(element, renames) {
+			renamed = true
+		}
+
+		return element
+	}
+
+	switch value := value.(type) {
+	case map[string]any:
+		for key, element := range value {
+			value[key] = rename(element)
+		}
+	case []any:
+		for i, element := range value {
+			value[i] = rename(element)
+		}
+	}
+
+	return renamed
 }
 
 // prefixString returns the subnet as the database keeps it, nil if there is none.

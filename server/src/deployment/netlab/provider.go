@@ -23,6 +23,19 @@ const (
 	// statusFileName is netlab's status file of a lab, in its run directory. netlab keeps the labs it starts in one status
 	// file per user by default, where every lab has the same instance id and the second lab would conflict with the first.
 	statusFileName = "netlab.status.yaml"
+
+	// OutputBridgePrefix starts the names of the bridges in a topology's netlab output, e.g. topology_1 for the first LAN.
+	// netlab names bridges after the lab, and the output has no lab, so it's created with this as the lab name. The
+	// names then don't depend on the topology's name, and a lab of the topology can rename them to its own.
+	OutputBridgePrefix = "topology"
+
+	// bridgePrefixLength is how much of the lab name netlab puts in the names of the bridges, since the name of a Linux
+	// interface has at most 15 characters.
+	bridgePrefixLength = 10
+
+	// multilabIdLength is how much of the lab name is the lab's multilab id. netlab names the host side of every link to
+	// a LAN's bridge bni<id>n<node>i<interface>, which leaves 4 of the 15 characters for the id.
+	multilabIdLength = 4
 )
 
 type (
@@ -66,7 +79,8 @@ func (p *Provider) Check(ctx context.Context) error {
 // A lab runs it once when it's created, in its run directory, and its nodes are the nodes of the generated topology.
 // netlab names the containers and bridges after the lab's instance name. A lab with management subnets of its own gets
 // a network named after it and the subnets as netlab's defaults, which the netlab topology can override. netlab's
-// default network would be the same for every lab. Without a lab, the topology keeps its own name and network.
+// default network would be the same for every lab. Without a lab, the topology is named OutputBridgePrefix, so that its
+// bridges always have the same names, and keeps its own network.
 func (p *Provider) Create(
 	ctx context.Context,
 	netlabTopologyFile string,
@@ -82,8 +96,13 @@ func (p *Provider) Create(
 		"-s", "defaults.netlab.create.output.json.output=" + storage.NetlabJsonFile,
 	}
 
-	if lab != nil {
-		args = append(args, "-s", "name="+lab.InstanceName)
+	if lab == nil {
+		args = append(args, "-s", "name="+OutputBridgePrefix)
+	} else {
+		args = append(args,
+			"-s", "name="+lab.InstanceName,
+			"-s", "defaults.multilab.id="+GetMultilabId(lab.InstanceName),
+		)
 
 		if lab.Subnets.IPv4.IsValid() {
 			args = append(args,
@@ -170,6 +189,25 @@ func (p *Provider) Destroy(
 	postStopErr := runNetlabCmd(ctx, runDir, onLog, "down", "--phase", "post-stop")
 
 	return errors.Join(preStopErr, postStopErr)
+}
+
+// GetBridgePrefix returns the part of a lab's name that netlab names the bridges of the lab's LANs after. The bridges
+// are on the host, so two labs whose names share it would share their bridges.
+func GetBridgePrefix(labName string) string {
+	return labName[:min(len(labName), bridgePrefixLength)]
+}
+
+// GetMultilabId returns the multilab id of a lab, the end of its bridge prefix. netlab names the host side of every
+// link to a LAN's bridge after it, so labs need different ones, and labs with different ones have different bridges
+// too. netlab drops the leading zeros of an id of only digits, which keeps the ids different.
+func GetMultilabId(labName string) string {
+	prefix := GetBridgePrefix(labName)
+	return prefix[max(len(prefix)-multilabIdLength, 0):]
+}
+
+// GetBridgeName returns the name netlab gives the bridge of the LAN with the link index in a lab.
+func GetBridgeName(labName string, linkIndex string) string {
+	return GetBridgePrefix(labName) + "_" + linkIndex
 }
 
 func runNetlabCmd(ctx context.Context, dir string, onLog deployment.LogFunc, args ...string) error {

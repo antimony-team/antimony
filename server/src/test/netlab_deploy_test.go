@@ -2,11 +2,13 @@ package test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +21,7 @@ import (
 	"github.com/antimony-team/antimony/server/src/deployment/netlab"
 	"github.com/antimony-team/antimony/server/src/domain/lab"
 	"github.com/antimony-team/antimony/server/src/domain/statusmessage"
+	"github.com/antimony-team/antimony/server/src/domain/topology"
 	"github.com/antimony-team/antimony/server/src/runtime/instance"
 	"github.com/antimony-team/antimony/server/src/socket"
 	"github.com/antimony-team/antimony/server/src/transport"
@@ -194,6 +197,69 @@ func TestCreateLab_NetlabLabFailsIfNetlabCreateFails(t *testing.T) {
 	runDirsAfter, err := os.ReadDir(h.Config.FileSystem.Run)
 	require.NoError(t, err)
 	assert.Len(t, runDirsAfter, len(runDirs), "the run directory of the lab must be removed")
+}
+
+func TestCreateLab_NetlabLabsHaveHostLinksOfTheirOwn(t *testing.T) {
+	h := NewHarness(t, WithNetlab())
+	requireNetlab(t)
+	topologyId := createNetlabTopology(t, h, netlabTopology)
+
+	first := createLab(t, h, topologyId, "first")
+	second := createLab(t, h, topologyId, "second")
+
+	// netlab names the host side of the links to the LAN's bridge after the multilab id, the same in both labs otherwise
+	assert.NotEqual(t, hostLinkPrefix(first.InstanceName), hostLinkPrefix(second.InstanceName))
+	for _, created := range []*lab.Lab{first, second} {
+		content, err := os.ReadFile(generatedTopologyFile(h, created.UUID))
+		require.NoError(t, err)
+		assert.Contains(t, string(content), hostLinkPrefix(created.InstanceName))
+	}
+}
+
+func TestCreateLab_OnlyNetlabLabsKeepTheirMultilabIdsApart(t *testing.T) {
+	h := NewHarness(t, WithNetlab())
+	requireNetlab(t)
+
+	netlabLab := createLab(t, h, createNetlabTopology(t, h, netlabTopology), "netlab")
+	createLab(t, h, TopologyAdminID, "containerlab")
+
+	// The names a new netlab lab's multilab id must differ from
+	names, err := h.LabRepo.GetNetlabInstanceNames(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, []string{netlabLab.InstanceName}, names)
+}
+
+// hostLinkPrefix is how netlab starts the names of the host side of a lab's links to a LAN's bridge. netlab drops the
+// leading zeros of a multilab id of only digits.
+func hostLinkPrefix(instanceName string) string {
+	multilabId := netlab.GetMultilabId(instanceName)
+	if number, err := strconv.Atoi(multilabId); err == nil {
+		multilabId = strconv.Itoa(number)
+	}
+
+	return ":bni" + multilabId + "n"
+}
+
+func TestCreateLab_NetlabLabRenamesTheBridgesOfItsAnnotations(t *testing.T) {
+	h := NewHarness(t, WithNetlab())
+	requireNetlab(t)
+
+	// The topology's annotations have the names of the topology's netlab output
+	annotations := `{"nodeAnnotations": [{"id": %q, "position": {"x": 35, "y": 70}}, {"id": "a", "position": {"x": 0, "y": 0}}]}`
+	var topologyId string
+	h.POST("/topologies", topology.TopologyIn{
+		Definition:   ptr(netlabTopology),
+		Annotations:  ptr(fmt.Sprintf(annotations, netlab.GetBridgeName(netlab.OutputBridgePrefix, "1"))),
+		SyncUrl:      ptr(""),
+		CollectionId: ptr(h.Seed.PublicBoth.UUID),
+		Type:         topology.Types.Netlab,
+	}, h.Seed.Admin.Token).RequireOk(&topologyId)
+
+	created := createLab(t, h, topologyId, "netlab")
+
+	bridge := lanBridge(t, generatedTopologyFile(h, created.UUID))
+	assert.Equal(t, netlab.GetBridgeName(created.InstanceName, "1"), bridge)
+	assert.JSONEq(t, fmt.Sprintf(annotations, bridge), created.TopologyAnnotations)
 }
 
 func TestDeployLab_NetlabLabHasTheNodesNetlabGenerates(t *testing.T) {
