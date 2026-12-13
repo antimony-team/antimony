@@ -518,6 +518,18 @@ const MonacoWrapper = observer(
 
       editor.updateOptions(MonacoOptions);
 
+      const {fontSize, fontFamily} = editor.getOption(
+        monaco.editor.EditorOption.fontInfo,
+      );
+      void editorContainerRef.current.ownerDocument.fonts
+        .load(`${fontSize}px ${fontFamily}`)
+        .then(() => {
+          if (editorRef.current !== editor) return;
+          monaco.editor.remeasureFonts();
+          editor.layout();
+        })
+        .catch(console.error);
+
       // Files are undone with the history of their document instead of the history of monaco
       editor.addCommand(
         monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyZ,

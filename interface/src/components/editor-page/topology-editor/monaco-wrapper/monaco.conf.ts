@@ -4,6 +4,7 @@ import {ColorScheme} from '@sb/lib/stores/theme-store';
 
 export const MonacoOptions: editor.IStandaloneEditorConstructionOptions = {
   autoIndent: 'full',
+  disableMonospaceOptimizations: true,
   minimap: {
     enabled: false,
   },
