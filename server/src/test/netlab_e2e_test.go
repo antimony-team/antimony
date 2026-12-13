@@ -5,6 +5,7 @@ package test
 import (
 	"context"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -63,6 +64,12 @@ func (e *e2eEnv) createNetlabLab(t *testing.T) string {
 // deployNetlabLab deploys a lab of the netlabTopology and waits until its nodes are ready.
 func (e *e2eEnv) deployNetlabLab(t *testing.T, labId string) {
 	t.Helper()
+
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("log of lab %s:\n%s", labId, strings.Join(labLogLines(t, e.Harness, labId), "\n"))
+		}
+	})
 
 	e.DeployLab(labId)
 	require.EventuallyWithT(t, func(c *assert.CollectT) {

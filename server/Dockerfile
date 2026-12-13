@@ -32,7 +32,7 @@ WORKDIR /app
 # tc, with sudo, also as root.
 # Until a netlab release has netlab up --phase, netlab comes from the commit of
 # its pull request (ipspace/netlab#4313).
-ARG NETLAB_PACKAGE="networklab @ https://github.com/ipspace/netlab/archive/d98af4bb2b62937aef299ea6bbc6eee94145648c.tar.gz"
+ARG NETLAB_PACKAGE="networklab @ https://github.com/ipspace/netlab/archive/3ade0db6c0203e928c4938f9b11791307dcae06c.tar.gz"
 RUN apk add --no-cache python3 docker-cli openssh-client sshpass sudo iproute2 \
     && python3 -m venv /opt/netlab \
     && /opt/netlab/bin/pip install --no-cache-dir \

@@ -216,10 +216,10 @@ func TestDeployLab_NetlabLabIsDeployedBetweenTheStartPhases(t *testing.T) {
 
 	recorder.mu.Lock()
 	defer recorder.mu.Unlock()
-	assert.Equal(t, []string{"up --snapshot --phase pre-start --no-tools"}, recorder.beforeDeploy)
+	assert.Equal(t, []string{"up --snapshot --phase pre-start"}, recorder.beforeDeploy)
 	assert.Equal(t, []string{
-		"up --snapshot --phase pre-start --no-tools",
-		"up --snapshot --phase post-start --no-tools",
+		"up --snapshot --phase pre-start",
+		"up --snapshot --phase post-start,config",
 	}, netlabCalls(netlabRunDir(h, labId)))
 }
 

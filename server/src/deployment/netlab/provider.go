@@ -115,8 +115,8 @@ func (p *Provider) Deploy(
 	onLog deployment.LogFunc,
 ) error {
 	runDir := filepath.Dir(topologyFile)
-	netlabPreStartArgs := []string{"up", "--snapshot", "--phase", "pre-start", "--no-tools"}
-	netlabPostStartArgs := []string{"up", "--snapshot", "--phase", "post-start", "--no-tools"}
+	netlabPreStartArgs := []string{"up", "--snapshot", "--phase", "pre-start"}
+	netlabPostStartArgs := []string{"up", "--snapshot", "--phase", "post-start,config"}
 
 	// Netlab's pre-start call
 	if err := runNetlabCmd(ctx, runDir, onLog, netlabPreStartArgs...); err != nil {

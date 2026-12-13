@@ -114,7 +114,7 @@ tasks:
     dir: '.'
     vars:
       # The netlab of the server image (see Dockerfile)
-      NETLAB_PACKAGE: 'networklab @ https://github.com/ipspace/netlab/archive/d98af4bb2b62937aef299ea6bbc6eee94145648c.tar.gz'
+      NETLAB_PACKAGE: 'networklab @ https://github.com/ipspace/netlab/archive/3ade0db6c0203e928c4938f9b11791307dcae06c.tar.gz'
     cmds:
       # Ansible goes into netlab's environment, where netlab checks its version
       - >-
@@ -180,7 +180,7 @@ tasks:
       - mkdir -p ../build/e2e
       - go test -c -race -tags e2e -o ../build/e2e/ ./test
       - >-
-        sudo -E env PATH="$PATH" ANTIMONY_E2E_PROVIDER=containerlab ../build/e2e/test.test
+        sudo -E env PATH="$PATH" PYTHONDONTWRITEBYTECODE=1 ANTIMONY_E2E_PROVIDER=containerlab ../build/e2e/test.test
         -test.run '^TestNetlabE2E_' -test.v -test.timeout 20m
 
   test-e2e-clabernetes:
