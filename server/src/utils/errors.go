@@ -52,6 +52,19 @@ var ErrNotNetlabTopology = errors.New("the topology isn't a netlab topology")
 var ErrNetlabDisabled = errors.New("netlab isn't enabled on this server")
 var ErrInvalidBindFilePath = errors.New("the provided bind file path was invalid")
 
+// NetlabCreateError is netlab create failing on a topology, whose output says why. It's an ErrInvalidTopology.
+type NetlabCreateError struct {
+	Output string
+}
+
+func (e *NetlabCreateError) Error() string {
+	return fmt.Sprintf("%s: netlab create failed:\n%s", ErrInvalidTopology, e.Output)
+}
+
+func (e *NetlabCreateError) Unwrap() error {
+	return ErrInvalidTopology
+}
+
 /*
  * Permission / Access errors.
  */

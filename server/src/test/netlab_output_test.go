@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -17,8 +18,9 @@ import (
 )
 
 const (
-	notNetlabTopologyErrorCode = 3006
-	netlabDisabledErrorCode    = 3007
+	netlabDisabledErrorCode     = 6001
+	notNetlabTopologyErrorCode  = 6002
+	netlabCreateFailedErrorCode = 6003
 )
 
 func netlabOutputURL(topologyId string) string {
@@ -85,10 +87,12 @@ func TestGenerateNetlabOutput_ReturnsWhatNetlabGeneratedAndKeepsIt(t *testing.T)
 	requireNetlab(t)
 	topologyId := createNetlabTopology(t, h, netlabTopology)
 
+	before := time.Now()
 	var generated topology.NetlabGenerateOut
 	generateNetlabOutput(h, topologyId, h.Seed.Admin.Token).RequireOk(&generated)
 
 	assert.Equal(t, netlabTopology, generated.OriginalDefinition)
+	assert.WithinRange(t, generated.GeneratedAt, before, time.Now(), "the output must say when netlab generated it")
 	nodes := clabNodesOf(t, generated.GeneratedClabTopology)
 	for _, node := range []string{"a", "b", "c", "d"} {
 		assert.Equal(t, "linux", nodes[node], "node %s must be in the containerlab topology", node)
@@ -100,6 +104,7 @@ func TestGenerateNetlabOutput_ReturnsWhatNetlabGeneratedAndKeepsIt(t *testing.T)
 	require.NoError(t, json.Unmarshal(generated.GeneratedNetlabTopology, &netlabJson))
 	assert.Equal(t, netlab.OutputBridgePrefix, netlabJson["name"])
 	assert.NotContains(t, netlabJson, "defaults", "netlab's defaults must be left out")
+	assert.NotContains(t, netlabJson, "input", "the files netlab read must be left out, their paths are server paths")
 
 	assert.Equal(t, &generated, getNetlabOutput(t, h, topologyId), "the output must be kept")
 }
@@ -129,13 +134,15 @@ func TestGenerateNetlabOutput_NetlabDoesntRunAgainForTheSameDefinition(t *testin
 	requireNetlab(t)
 	topologyId := createNetlabTopology(t, h, netlabTopology)
 
-	generateNetlabOutput(h, topologyId, h.Seed.Admin.Token).RequireOk(nil)
+	var first topology.NetlabGenerateOut
+	generateNetlabOutput(h, topologyId, h.Seed.Admin.Token).RequireOk(&first)
 	replaceGeneratedClabTopology(t, h, topologyId)
 
 	var generated topology.NetlabGenerateOut
 	generateNetlabOutput(h, topologyId, h.Seed.Admin.Token).RequireOk(&generated)
 
 	assert.Equal(t, "kept", generated.GeneratedClabTopology, "the output must be returned without running netlab")
+	assert.True(t, generated.GeneratedAt.Equal(first.GeneratedAt), "the output must keep the time netlab generated it")
 }
 
 func TestGenerateNetlabOutput_NetlabRunsAgainOnceAFileOfTheTopologyChanged(t *testing.T) {
@@ -143,7 +150,8 @@ func TestGenerateNetlabOutput_NetlabRunsAgainOnceAFileOfTheTopologyChanged(t *te
 	requireNetlab(t)
 	topologyId := createNetlabTopology(t, h, netlabTopology)
 
-	generateNetlabOutput(h, topologyId, h.Seed.Admin.Token).RequireOk(nil)
+	var first topology.NetlabGenerateOut
+	generateNetlabOutput(h, topologyId, h.Seed.Admin.Token).RequireOk(&first)
 	replaceGeneratedClabTopology(t, h, topologyId)
 
 	h.POST(bindFileURL(topologyId), topology.BindFileIn{
@@ -155,6 +163,7 @@ func TestGenerateNetlabOutput_NetlabRunsAgainOnceAFileOfTheTopologyChanged(t *te
 	generateNetlabOutput(h, topologyId, h.Seed.Admin.Token).RequireOk(&generated)
 
 	assert.Contains(t, clabNodesOf(t, generated.GeneratedClabTopology), "a", "netlab must generate the output again")
+	assert.True(t, generated.GeneratedAt.After(first.GeneratedAt), "the output must say when netlab generated it again")
 }
 
 func TestGenerateNetlabOutput_NetlabDoesntRunAgainForChangedAnnotations(t *testing.T) {
@@ -219,8 +228,10 @@ func TestGenerateNetlabOutput_NetlabFailingKeepsTheLastOutput(t *testing.T) {
 
 	saveDefinition(h, topologyId, "name: lan\ndefaults.device: linux\nnodes: [a]\nlinks: [a-z]\n")
 	errorResponse := generateNetlabOutput(h, topologyId, h.Seed.Admin.Token).
-		RequireError(http.StatusBadRequest, 3003)
+		RequireError(http.StatusBadRequest, netlabCreateFailedErrorCode)
 	assert.Contains(t, errorResponse.Message, "refers to an unknown node z", "netlab's output must tell why")
+	assert.NotContains(t, errorResponse.Message, h.Config.FileSystem.Storage,
+		"the error must be only netlab's output, without the server's paths")
 
 	assert.Equal(t, &generated, getNetlabOutput(t, h, topologyId))
 }
@@ -233,7 +244,7 @@ func TestGenerateNetlabOutput_UsesTheFilesOfTheTopology(t *testing.T) {
 	topologyId := createNetlabTopology(t, h, withTemplate)
 
 	errorResponse := generateNetlabOutput(h, topologyId, h.Seed.Admin.Token).
-		RequireError(http.StatusBadRequest, 3003)
+		RequireError(http.StatusBadRequest, netlabCreateFailedErrorCode)
 	assert.Contains(t, errorResponse.Message, "Cannot find custom configuration template")
 
 	h.POST(bindFileURL(topologyId), topology.BindFileIn{
@@ -242,6 +253,18 @@ func TestGenerateNetlabOutput_UsesTheFilesOfTheTopology(t *testing.T) {
 	}, h.Seed.Admin.Token).RequireOk(nil)
 
 	generateNetlabOutput(h, topologyId, h.Seed.Admin.Token).RequireOk(nil)
+}
+
+func TestGenerateNetlabOutput_NetlabNotStartingIsAServerError(t *testing.T) {
+	h := NewHarness(t, WithNetlab())
+	topologyId := createNetlabTopology(t, h, netlabTopology)
+
+	// Without netlab on the PATH
+	t.Setenv("PATH", t.TempDir())
+
+	response := generateNetlabOutput(h, topologyId, h.Seed.Admin.Token)
+	response.RequireError(http.StatusInternalServerError, -1)
+	assert.NotContains(t, response.Body(), h.Config.FileSystem.Storage, "the error mustn't tell the server's paths")
 }
 
 // A lab generates its own output, with its own names and management network

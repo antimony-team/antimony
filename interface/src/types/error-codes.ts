@@ -29,13 +29,14 @@ export enum ErrorCodes {
 
   ErrorUnsafeTopology = 3005,
 
-  ErrorNotNetlabTopology = 3006,
-
-  ErrorNetlabDisabled = 3007,
-
   ErrorBindFileExists = 4001,
   ErrorInvalidBindFilePath = 4002,
   ErrorLabRunning = 4003,
+
+  // Netlab errors
+  ErrorNetlabDisabled = 6001,
+  ErrorNotNetlabTopology = 6002,
+  ErrorNetlabCreateFailed = 6003,
 
   /*
    * Errors that the server returns from socket requests.

@@ -190,8 +190,9 @@ func TestCreateLab_NetlabLabFailsIfNetlabCreateFails(t *testing.T) {
 	topologyId := createNetlabTopology(t, h, "name: broken\ndefaults.device: linux\nnodes: [a]\nlinks: [a-x]\n")
 
 	response := createLabOf(h, topologyId, "Broken", h.Seed.Admin.Token)
-	response.RequireError(http.StatusBadRequest, 3003)
+	response.RequireError(http.StatusBadRequest, netlabCreateFailedErrorCode)
 	assert.Contains(t, response.Body(), "refers to an unknown node x", "the error must tell what netlab didn't like")
+	assert.NotContains(t, response.Body(), h.Config.FileSystem.Run, "the error mustn't tell the server's paths")
 
 	assert.Zero(t, labsOfTopology(t, h, topologyId))
 	runDirsAfter, err := os.ReadDir(h.Config.FileSystem.Run)

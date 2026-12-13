@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/charmbracelet/log"
 	cp "github.com/otiai10/copy"
@@ -278,6 +279,7 @@ func (m *Manager) CreateNetlabOutputDirectory(topologyId string) (string, error)
 // - The topology definition netlab used
 // - The containerlab topology netlab generated
 // - The netlab topology netlab generated
+// - When netlab generated them, which is when the definition was written next to them, after netlab
 //
 // If netlab has not generated anything yet, fs.ErrNotExist will be returned.
 func (m *Manager) ReadNetlabOutput(
@@ -285,12 +287,19 @@ func (m *Manager) ReadNetlabOutput(
 	originalDefinition *string,
 	generatedClabTopology *string,
 	generatedNetlabJson *string,
+	generatedAt *time.Time,
 ) error {
 	directory := filepath.Join(m.storagePath, topologyId, NetlabTopologyOutputDirectory)
 
 	if err := m.read(filepath.Join(directory, NetlabTopologyFile), originalDefinition); err != nil {
 		return err
 	}
+
+	definitionInfo, err := os.Stat(filepath.Join(directory, NetlabTopologyFile))
+	if err != nil {
+		return err
+	}
+	*generatedAt = definitionInfo.ModTime()
 
 	if err := m.read(filepath.Join(directory, ClabTopologyFile), generatedClabTopology); err != nil {
 		return err

@@ -54,13 +54,13 @@ func TestCreateErrorResponse_MapsEveryKnownError(t *testing.T) {
 		{"invalid collection name", ErrInvalidCollectionName, http.StatusBadRequest, 2002},
 		{"topology exists", ErrTopologyNameExists, http.StatusBadRequest, 3001},
 		{"invalid topology", ErrInvalidTopology, http.StatusBadRequest, 3003},
-		{"not a netlab topology", ErrNotNetlabTopology, http.StatusBadRequest, 3006},
-		{"netlab disabled", ErrNetlabDisabled, http.StatusBadRequest, 3007},
 		{"bind file exists", ErrBindFileExists, http.StatusBadRequest, 4001},
 		{"invalid bind file path", ErrInvalidBindFilePath, http.StatusBadRequest, 4002},
 		{"lab name exists", ErrLabNameExists, http.StatusBadRequest, 5001},
 		{"invalid lab name", ErrInvalidLabName, http.StatusBadRequest, 5002},
 		{"invalid lab time", ErrInvalidLabTime, http.StatusBadRequest, 5003},
+		{"netlab disabled", ErrNetlabDisabled, http.StatusBadRequest, 6001},
+		{"not a netlab topology", ErrNotNetlabTopology, http.StatusBadRequest, 6002},
 		{"database error", ErrDatabaseError, http.StatusInternalServerError, 500},
 		{"unauthorized", ErrUnauthorized, http.StatusUnauthorized, 401},
 		{"openid disabled", ErrOpenIDAuthDisabledError, http.StatusUnauthorized, 401},
@@ -96,6 +96,17 @@ func TestCreateErrorResponse_MatchesWrappedErrors(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, status)
 	assert.Equal(t, 3003, response.Code)
 	assert.Contains(t, response.Message, "while saving the topology")
+}
+
+func TestCreateErrorResponse_NetlabCreateErrorsAreOnlyNetlabsOutput(t *testing.T) {
+	err := fmt.Errorf("while creating the lab: %w", &NetlabCreateError{Output: "links[1] refers to an unknown node z"})
+
+	status, response := CreateErrorResponse(err)
+
+	assert.Equal(t, http.StatusBadRequest, status)
+	assert.Equal(t, 6003, response.Code)
+	assert.Equal(t, "links[1] refers to an unknown node z", response.Message)
+	assert.ErrorIs(t, err, ErrInvalidTopology, "it must be passed on wherever an invalid topology is")
 }
 
 func TestCreateErrorResponse_UnknownErrorsBecomeInternalServerErrors(t *testing.T) {

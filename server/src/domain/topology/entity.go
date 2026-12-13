@@ -2,6 +2,7 @@ package topology
 
 import (
 	"encoding/json"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -102,6 +103,9 @@ type NetlabGenerateOut struct {
 
 	// GeneratedNetlabTopology is netlab's transformed topology without netlab's defaults, as netlab wrote it to netlab.json.
 	GeneratedNetlabTopology json.RawMessage `json:"generatedNetlabTopology" swaggertype:"object"`
+
+	// GeneratedAt is when netlab generated the output.
+	GeneratedAt time.Time `json:"generatedAt"`
 }
 
 type BindFile struct {

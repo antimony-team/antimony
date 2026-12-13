@@ -1642,6 +1642,10 @@ const docTemplate = `{
         "topology.NetlabGenerateOut": {
             "type": "object",
             "properties": {
+                "generatedAt": {
+                    "description": "GeneratedAt is when netlab generated the output.",
+                    "type": "string"
+                },
                 "generatedClabTopology": {
                     "description": "GeneratedClabTopology is the containerlab topology netlab generated, which a lab of the definition deploys.",
                     "type": "string"

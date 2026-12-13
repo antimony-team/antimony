@@ -6,6 +6,7 @@ package netlab
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -16,7 +17,6 @@ import (
 	"github.com/antimony-team/antimony/server/src/deployment"
 	"github.com/antimony-team/antimony/server/src/storage"
 	"github.com/antimony-team/antimony/server/src/utils"
-	"github.com/antimony-team/antimony/server/src/utils/serverlog"
 )
 
 const (
@@ -120,7 +120,13 @@ func (p *Provider) Create(
 	if err := runNetlabCmd(ctx, directory, func(line string) {
 		output = append(output, line)
 	}, args...); err != nil {
-		return fmt.Errorf("%w: netlab create failed:\n%s", utils.ErrInvalidTopology, strings.Join(output, "\n"))
+		// netlab exits with an error when it fails on the topology, anything else is a problem of the server
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			return &utils.NetlabCreateError{Output: strings.Join(output, "\n")}
+		}
+
+		return err
 	}
 
 	return nil
@@ -210,6 +216,19 @@ func GetBridgeName(labName string, linkIndex string) string {
 	return GetBridgePrefix(labName) + "_" + linkIndex
 }
 
+// StripInput removes the input from netlab's transformed topology, the paths of the files netlab read, which are paths
+// on the server. The keys stay sorted, like netlab sorts them.
+func StripInput(netlabJson []byte) (json.RawMessage, error) {
+	var topology map[string]json.RawMessage
+	if err := json.Unmarshal(netlabJson, &topology); err != nil {
+		return nil, err
+	}
+
+	delete(topology, "input")
+
+	return json.Marshal(topology)
+}
+
 func runNetlabCmd(ctx context.Context, dir string, onLog deployment.LogFunc, args ...string) error {
 	cmd := exec.CommandContext(ctx, "netlab", args...)
 	cmd.Dir = dir
@@ -220,13 +239,6 @@ func runNetlabCmd(ctx context.Context, dir string, onLog deployment.LogFunc, arg
 	cmd.Stderr = output
 
 	if err := cmd.Run(); err != nil {
-		onLog.Log(serverlog.CreateAntimonyLog(
-			serverlog.ErrorLevel,
-			"netlab failed",
-			"command", strings.Join(args, " "),
-			"err", err.Error(),
-		))
-
 		return fmt.Errorf("netlab %s: %w", strings.Join(args, " "), err)
 	}
 

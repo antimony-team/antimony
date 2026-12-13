@@ -19,6 +19,8 @@ func CreateOkResponse[T any](obj T) (int, OkResponse[T]) {
 }
 
 func CreateErrorResponse(err error) (int, ErrorResponse) {
+	var netlabCreateErr *NetlabCreateError
+
 	switch {
 	case errors.Is(err, ErrUuidNotFound):
 		return http.StatusNotFound, ErrorResponse{Code: -1, Message: err.Error()}
@@ -30,16 +32,15 @@ func CreateErrorResponse(err error) (int, ErrorResponse) {
 		return http.StatusBadRequest, ErrorResponse{Code: 2002, Message: err.Error()}
 	case errors.Is(err, ErrTopologyNameExists):
 		return http.StatusBadRequest, ErrorResponse{Code: 3001, Message: err.Error()}
+	// Before ErrInvalidTopology, which it also is. The message is only netlab's output.
+	case errors.As(err, &netlabCreateErr):
+		return http.StatusBadRequest, ErrorResponse{Code: 6003, Message: netlabCreateErr.Output}
 	case errors.Is(err, ErrInvalidTopology):
 		return http.StatusBadRequest, ErrorResponse{Code: 3003, Message: err.Error()}
 	case errors.Is(err, ErrInvalidTopologyName):
 		return http.StatusBadRequest, ErrorResponse{Code: 3004, Message: err.Error()}
 	case errors.Is(err, ErrUnsafeTopology):
 		return http.StatusBadRequest, ErrorResponse{Code: 3005, Message: err.Error()}
-	case errors.Is(err, ErrNotNetlabTopology):
-		return http.StatusBadRequest, ErrorResponse{Code: 3006, Message: err.Error()}
-	case errors.Is(err, ErrNetlabDisabled):
-		return http.StatusBadRequest, ErrorResponse{Code: 3007, Message: err.Error()}
 	case errors.Is(err, ErrBindFileExists):
 		return http.StatusBadRequest, ErrorResponse{Code: 4001, Message: err.Error()}
 	case errors.Is(err, ErrInvalidBindFilePath):
@@ -54,6 +55,10 @@ func CreateErrorResponse(err error) (int, ErrorResponse) {
 		return http.StatusBadRequest, ErrorResponse{Code: 5003, Message: err.Error()}
 	case errors.Is(err, ErrMgmtPoolExhausted):
 		return http.StatusBadRequest, ErrorResponse{Code: 5004, Message: err.Error()}
+	case errors.Is(err, ErrNetlabDisabled):
+		return http.StatusBadRequest, ErrorResponse{Code: 6001, Message: err.Error()}
+	case errors.Is(err, ErrNotNetlabTopology):
+		return http.StatusBadRequest, ErrorResponse{Code: 6002, Message: err.Error()}
 	case errors.Is(err, ErrDatabaseError):
 		return http.StatusInternalServerError, ErrorResponse{Code: 500, Message: err.Error()}
 	// Permission / Access errors

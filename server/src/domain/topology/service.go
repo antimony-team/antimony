@@ -2,12 +2,12 @@ package topology
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io/fs"
 	"path/filepath"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/charmbracelet/log"
 	"github.com/samber/lo"
@@ -601,8 +601,11 @@ func (s *Service) GenerateNetlabOutput(
 
 	// We execute netlab create in its output directory but use the original topology file outside of that directory
 	err = s.netlabProvider.Create(ctx, filepath.Join("..", storage.NetlabTopologyFile), directory, nil)
-	if err != nil {
+	if errors.Is(err, utils.ErrInvalidTopology) {
 		return nil, err
+	} else if err != nil {
+		log.Errorf("Failed to run netlab create for %s: %s", topology.UUID, err.Error())
+		return nil, utils.ErrAntimony
 	}
 
 	// The definition only goes next to the output once netlab generated it, so a failed run keeps the last output
@@ -810,19 +813,27 @@ func (s *Service) deleteNetlabGenerateLock(topologyId string) {
 // generated anything for it yet.
 func (s *Service) getNetlabOutput(topologyId string) (*NetlabGenerateOut, error) {
 	var originalDefinition, generatedClabTopology, generatedNetlabJson string
+	var generatedAt time.Time
 	if err := s.storageManager.ReadNetlabOutput(
 		topologyId,
 		&originalDefinition,
 		&generatedClabTopology,
 		&generatedNetlabJson,
+		&generatedAt,
 	); err != nil {
+		return nil, err
+	}
+
+	generatedNetlabTopology, err := netlabprovider.StripInput([]byte(generatedNetlabJson))
+	if err != nil {
 		return nil, err
 	}
 
 	return &NetlabGenerateOut{
 		OriginalDefinition:      originalDefinition,
 		GeneratedClabTopology:   generatedClabTopology,
-		GeneratedNetlabTopology: json.RawMessage(generatedNetlabJson),
+		GeneratedNetlabTopology: generatedNetlabTopology,
+		GeneratedAt:             generatedAt,
 	}, nil
 }
 
