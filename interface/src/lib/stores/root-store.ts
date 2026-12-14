@@ -10,6 +10,7 @@ import {DataBinder} from '@sb/lib/stores/data-binder/data-binder';
 import {DeviceStore} from '@sb/lib/stores/device-store';
 import {EditorTabStore} from '@sb/lib/stores/editor-tab-store';
 import {LabStore} from '@sb/lib/stores/lab-store';
+import {NetlabStore} from '@sb/lib/stores/netlab-store';
 import {SchemaStore} from '@sb/lib/stores/schema-store';
 import {ServerConfigStore} from '@sb/lib/stores/server-config-store';
 import {ShellStore} from '@sb/lib/stores/shell-store';
@@ -26,6 +27,7 @@ export class RootStore {
   _contextMenuStore: ContextMenuStore;
   _serverConfigStore: ServerConfigStore;
   _topologyStore: TopologyStore;
+  _netlabStore: NetlabStore;
   _labStore: LabStore;
   _deviceStore: DeviceStore;
   _collectionStore: CollectionStore;
@@ -67,6 +69,7 @@ export class RootStore {
       new ContainerlabFormat(() => this._schemaStore.clabValidator),
       [this._schemaStore],
     );
+    this._netlabStore = new NetlabStore(this._dataBinder, this._topologyStore);
 
     this._labStore = new LabStore(
       this,
@@ -85,6 +88,7 @@ export class RootStore {
     this._editorTabStore = new EditorTabStore(
       this._dataBinder,
       this._topologyStore,
+      this._netlabStore,
       this._collectionStore,
       this._deviceStore,
       this._schemaStore,
@@ -170,6 +174,10 @@ export const useServerConfig = () => {
 
 export const useTopologyStore = () => {
   return useContext(RootStoreContext)._topologyStore;
+};
+
+export const useNetlabStore = () => {
+  return useContext(RootStoreContext)._netlabStore;
 };
 
 export const useLabStore = () => {

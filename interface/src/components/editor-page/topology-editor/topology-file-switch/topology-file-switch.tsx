@@ -27,6 +27,8 @@ const TopologyFileSwitch = (props: TopologyFileSwitchProps) => {
     label: file.label,
     icon: file.icon,
     fileName: file.fileName,
+    group: file.group,
+    isReadOnly: !file.editable,
   }));
 
   const selectedFile =
@@ -75,36 +77,55 @@ const TopologyFileSwitch = (props: TopologyFileSwitchProps) => {
       >
         <div role="listbox" aria-label="Files">
           {files.map((file, i) => (
-            <button
-              key={i}
-              role="option"
-              aria-selected={file.value === props.value}
-              className="sb-topology-file-switch-option"
-              onClick={() => onSelect(file.value)}
-            >
-              <span
-                className="material-symbols-outlined sb-topology-file-switch-icon"
-                aria-hidden="true"
+            <React.Fragment key={i}>
+              {/* A group starts with its name, under the files before it */}
+              <If condition={file.group && file.group !== files[i - 1]?.group}>
+                <div
+                  className="sb-topology-file-switch-separator"
+                  role="presentation"
+                />
+                <div
+                  className="sb-topology-file-switch-group"
+                  role="presentation"
+                >
+                  {file.group}
+                </div>
+              </If>
+              <button
+                role="option"
+                aria-selected={file.value === props.value}
+                className="sb-topology-file-switch-option"
+                onClick={() => onSelect(file.value)}
               >
-                {file.icon}
-              </span>
-              <div className="sb-topology-file-switch-option-text">
-                <span className="sb-topology-file-switch-option-label">
-                  {file.label}
-                </span>
-                <span className="sb-topology-file-switch-option-file">
-                  {file.fileName}
-                </span>
-              </div>
-              <If condition={file.value === props.value}>
                 <span
-                  className="material-symbols-outlined sb-topology-file-switch-check"
+                  className="material-symbols-outlined sb-topology-file-switch-icon"
                   aria-hidden="true"
                 >
-                  check
+                  {file.icon}
                 </span>
-              </If>
-            </button>
+                <div className="sb-topology-file-switch-option-text">
+                  <span className="sb-topology-file-switch-option-label">
+                    {file.label}
+                  </span>
+                  <span className="sb-topology-file-switch-option-file">
+                    {file.fileName}
+                  </span>
+                </div>
+                <If condition={file.isReadOnly}>
+                  <span className="sb-topology-file-switch-badge">
+                    read-only
+                  </span>
+                </If>
+                <If condition={file.value === props.value}>
+                  <span
+                    className="material-symbols-outlined sb-topology-file-switch-check"
+                    aria-hidden="true"
+                  >
+                    check
+                  </span>
+                </If>
+              </button>
+            </React.Fragment>
           ))}
         </div>
       </OverlayPanel>

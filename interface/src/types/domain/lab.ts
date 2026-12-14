@@ -32,6 +32,8 @@ export type Lab = {
 
   topologyId: uuid4 | null;
   collectionId: uuid4;
+  topologyName: string;
+  topologyType: TopologyType;
   topologyDefinition: RunTopology;
 
   instance: Instance | null;

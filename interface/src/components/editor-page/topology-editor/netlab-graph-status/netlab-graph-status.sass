@@ -1,0 +1,96 @@
+.sb-netlab-graph-empty
+  position: absolute
+  inset: 0
+  z-index: 2
+  display: flex
+  justify-content: center
+  background-color: var(--surface-page)
+
+// Like the zoom control of the graph
+.sb-netlab-graph-chip
+  position: absolute
+  top: 12px
+  right: 12px
+  z-index: 10
+  display: flex
+  align-items: center
+  gap: 6px
+  height: 42px
+  padding: 0 12px
+  background-color: var(--surface-raised)
+  border: 1px solid var(--border)
+  border-radius: 8px
+  font-size: 13px
+  white-space: nowrap
+  color: var(--text-muted)
+  pointer-events: none
+
+  > .material-symbols-outlined
+    font-size: 16px
+
+  &.warning
+    color: var(--warning-color-text)
+
+// Like the editor's alert of a conflict, beside the toolbar of the graph
+.sb-netlab-graph-alert
+  position: absolute
+  top: 12px
+  left: 72px
+  right: 12px
+  z-index: 10
+  display: flex
+  align-items: center
+  flex-wrap: wrap
+  gap: 8px
+  padding: 6px 12px
+  border: 1px solid var(--border)
+  border-radius: 8px
+  background-color: var(--warning-color)
+  color: var(--text)
+  font-size: 14px
+
+  > .material-symbols-outlined
+    font-size: 18px
+    color: var(--warning-color-text)
+
+  > span:nth-child(2)
+    flex: 1 1 240px
+
+.sb-netlab-graph-output
+  position: absolute
+  left: 0
+  right: 0
+  bottom: 0
+  z-index: 10
+  display: flex
+  flex-direction: column
+  height: 196px
+  border-top: 1px solid var(--border)
+  background-color: var(--surface-raised)
+
+.sb-netlab-graph-output-header
+  display: flex
+  align-items: center
+  gap: 8px
+  padding: 4px 6px 4px 12px
+  border-bottom: 1px solid var(--border)
+  font-size: 14px
+  color: var(--text)
+
+.sb-netlab-graph-output-icon
+  font-size: 18px
+  color: var(--danger-color-text)
+
+.sb-netlab-graph-output-title
+  flex: 1 1 auto
+  font-weight: 500
+
+// Like the logs of labs
+.sb-netlab-graph-output-text
+  margin: 0
+  padding: 10px 12px
+  overflow: auto
+  font-family: Iosevka, monospace
+  font-size: 14px
+  white-space: pre-wrap
+  color: var(--text)

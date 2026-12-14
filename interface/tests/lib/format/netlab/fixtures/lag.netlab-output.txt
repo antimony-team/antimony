@@ -1,0 +1,6 @@
+Errors encountered while processing topology.yml
+IncorrectValue in links: Link string r1-r7 in links[1].lag[2] refers to an unknown node r7
+... See also: https://netlab.tools/links/#link-formats
+IncorrectValue in lag: Link links[1].lag[2] in LAG {} must have exactly 2 nodes
+... See also: https://netlab.tools/module/lag/#lag-params
+Fatal error in netlab: Cannot proceed beyond this point due to errors, exiting

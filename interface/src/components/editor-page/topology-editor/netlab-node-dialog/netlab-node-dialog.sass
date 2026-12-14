@@ -1,0 +1,47 @@
+// The node dialog with fewer sections, it's only as high as they are
+.sb-node-edit-dialog.sb-netlab-node-dialog
+  height: auto
+  max-height: 85vh
+
+// As high as the fields in the rows of the node dialog
+.sb-netlab-node-dialog-value
+  display: flex
+  align-items: center
+  min-width: 0
+  min-height: 32px
+
+  // Like the properties of a node in the lab view
+  .copyable
+    overflow: hidden
+    text-overflow: ellipsis
+    white-space: nowrap
+    user-select: none
+
+    &:hover
+      text-decoration: underline
+      cursor: copy
+
+.sb-netlab-node-dialog-interfaces
+  tbody td
+    height: 40px
+
+  .sb-netlab-node-dialog-address
+    width: 150px
+    text-align: left
+
+// Like the interface fields of the node dialog
+.sb-netlab-node-dialog-interface
+  font-family: Iosevka, monospace
+  font-size: 1rem
+
+.sb-netlab-node-dialog-peers
+  display: flex
+  flex-direction: column
+  align-items: flex-end
+  gap: 4px
+
+// Like the hints of the collection dialog
+.sb-netlab-node-dialog-hint
+  margin: 0
+  font-size: 13px
+  color: var(--text-faint)

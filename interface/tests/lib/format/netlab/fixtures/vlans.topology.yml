@@ -1,0 +1,13 @@
+name: vlan
+defaults.device: frr
+module: [vlan]
+vlans:
+  red:
+    id: abc
+  blue:
+    mode: wrong
+nodes: [r1, r2]
+links:
+- r1:
+  r2:
+  vlan.access: green

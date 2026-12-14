@@ -21,9 +21,11 @@ import {
   EditorDocument,
   EditorView,
 } from '@sb/lib/editor/document/editor-document';
+import {TopologyDocument} from '@sb/lib/editor/document/topology-document';
 import {
   useEditorTabStore,
   useSchemaStore,
+  useServerConfig,
   useStatusMessages,
   useTopologyStore,
 } from '@sb/lib/stores/root-store';
@@ -36,6 +38,8 @@ import EditorViewSwitch, {
   isValidEditorView,
 } from './editor-view-switch/editor-view-switch';
 import MonacoWrapper, {MonacoWrapperRef} from './monaco-wrapper/monaco-wrapper';
+import NetlabGraphStatus from './netlab-graph-status/netlab-graph-status';
+import NetlabNodeDialog from './netlab-node-dialog/netlab-node-dialog';
 import NodeEditDialog from './node-edit-dialog/node-edit-dialog';
 import {
   GraphSelection,
@@ -80,10 +84,14 @@ const TopologyEditor = observer((props: TopologyEditorProps) => {
   );
   const [newNodePosition, setNewNodePosition] = useState<Position | null>(null);
 
+  // Counts the openings of the node dialog of netlab topologies, each starts without the last one's input
+  const [nodeDialogKey, setNodeDialogKey] = useState(0);
+
   const schemaStore = useSchemaStore();
   const topologyStore = useTopologyStore();
   const tabStore = useEditorTabStore();
   const notificationStore = useStatusMessages();
+  const serverConfig = useServerConfig();
 
   const [view, setView] = usePersistentState<EditorView>(
     'editor-view',
@@ -107,6 +115,29 @@ const TopologyEditor = observer((props: TopologyEditorProps) => {
   const graph = document?.graph ?? null;
   const capabilities = document?.capabilities ?? null;
   const hasPendingEdits = document?.isEdited ?? false;
+  const netlab = document instanceof TopologyDocument ? document.netlab : null;
+  // Until the server config is loaded, netlab counts as enabled
+  const isNetlabEnabled = serverConfig?.deployment.netlab.enabled ?? true;
+
+  // Why the user can't deploy the topology, null if they can
+  const deployBlocker = !netlab
+    ? null
+    : !isNetlabEnabled
+      ? 'netlab is not enabled on this server.'
+      : !netlab.output
+        ? 'Generate topology first'
+        : null;
+
+  // Why the user can't generate the netlab topology, null if they can
+  const generateBlocker = !isNetlabEnabled
+    ? 'netlab is not enabled on this server.'
+    : capabilities?.readOnly
+      ? "You don't have permission to edit this topology."
+      : netlab?.isUnsaved
+        ? 'Save topology first'
+        : netlab?.isUpToDate
+          ? 'Already up to date'
+          : null;
 
   // The problems of the text editor only count for files it validates
   const validationState: ValidationState = !document
@@ -128,12 +159,14 @@ const TopologyEditor = observer((props: TopologyEditorProps) => {
 
   function onEditNode(nodeName: string) {
     setCurrentlyEditedNode(nodeName);
+    setNodeDialogKey(key => key + 1);
     setNodeEditDialogOpen(true);
   }
 
   function onAddNode(position: Position) {
     setCurrentlyEditedNode(null);
     setNewNodePosition(position);
+    setNodeDialogKey(key => key + 1);
     setNodeEditDialogOpen(true);
   }
 
@@ -152,6 +185,13 @@ const TopologyEditor = observer((props: TopologyEditorProps) => {
     if (result.isErr()) {
       notificationStore.error(result.error.message, 'Failed to save file.');
     }
+  }
+
+  // Failures are shown with the graph
+  function onGenerate() {
+    if (!netlab || netlab.isGenerating || generateBlocker) return;
+
+    void netlab.generate();
   }
 
   function onDeployTopoplogy() {
@@ -349,16 +389,45 @@ const TopologyEditor = observer((props: TopologyEditorProps) => {
               tooltipOptions={{position: 'bottom', showDelay: 500}}
               aria-label="Download"
             />
-            <If condition={capabilities!.deploy}>
+            <If condition={netlab || capabilities!.deploy}>
               <span className="sb-editor-toolbar-separator" />
-              <Button
-                outlined
-                className="sb-topology-editor-deploy-button"
-                icon="pi pi-play"
-                label="Deploy"
-                onClick={onDeployTopoplogy}
-                aria-label="Deploy topology"
-              />
+            </If>
+            <If condition={netlab}>
+              <span className="sb-tooltip-target">
+                <Button
+                  outlined
+                  className="sb-topology-editor-generate-button"
+                  icon={<span className="material-symbols-outlined">bolt</span>}
+                  label={netlab?.isGenerating ? 'Generating…' : 'Generate'}
+                  onClick={onGenerate}
+                  disabled={!!generateBlocker || netlab?.isGenerating}
+                  tooltip={
+                    generateBlocker ??
+                    'Run netlab create on the saved topology to update the graph'
+                  }
+                  tooltipOptions={{
+                    position: 'bottom',
+                    showDelay: 500,
+                    showOnDisabled: true,
+                  }}
+                  aria-label="Generate topology"
+                />
+              </span>
+            </If>
+            <If condition={capabilities!.deploy}>
+              <span className="sb-tooltip-target">
+                <Button
+                  outlined
+                  className="sb-topology-editor-deploy-button"
+                  icon="pi pi-play"
+                  label="Deploy"
+                  onClick={onDeployTopoplogy}
+                  disabled={!!deployBlocker}
+                  tooltip={deployBlocker ?? undefined}
+                  tooltipOptions={{position: 'bottom', showOnDisabled: true}}
+                  aria-label="Deploy topology"
+                />
+              </span>
             </If>
           </div>
         </div>
@@ -424,8 +493,17 @@ const TopologyEditor = observer((props: TopologyEditorProps) => {
                     onEditNode={onEditNode}
                     graph={graph!}
                     openTopology={graph!.topology}
+                    // A netlab topology has no graph until it's generated
+                    showControls={!netlab || !!netlab.output}
                   />
                 </GraphSelectionContext.Provider>
+              </If>
+              <If condition={netlab}>
+                <NetlabGraphStatus
+                  generator={netlab!}
+                  generateBlocker={generateBlocker}
+                  onGenerate={onGenerate}
+                />
               </If>
             </SplitterPanel>
           </Splitter>
@@ -473,6 +551,20 @@ const TopologyEditor = observer((props: TopologyEditorProps) => {
               </Otherwise>
             </Choose>
           </div>
+          <If condition={netlab && netlab.errors.length > 0}>
+            <div className="sb-topology-editor-footer-netlab" role="note">
+              <i
+                className="pi pi-times-circle"
+                style={{color: 'var(--danger-color-text)'}}
+              />
+              <span>
+                netlab:{' '}
+                {netlab?.errors.length === 1
+                  ? '1 error'
+                  : `${netlab?.errors.length} errors`}
+              </span>
+            </div>
+          </If>
           <span>{currentLanguage}</span>
           <div className="sb-topology-editor-footer-position">
             {`Ln ${currentCursorPosition.x}, Col ${currentCursorPosition.y}`}
@@ -500,21 +592,40 @@ const TopologyEditor = observer((props: TopologyEditorProps) => {
           document.replaceText(document.files[0].id, content)
         }
       />
-      <NodeEditDialog
-        key={currentlyEditedNode}
-        isOpen={isNodeEditDialogOpen}
-        // Only read while the dialog is open, otherwise every edit renders the whole editor again
-        graph={graph}
-        editingTopology={
-          isNodeEditDialogOpen ? (graph?.topology?.definition ?? null) : null
-        }
-        editingAnnotations={
-          isNodeEditDialogOpen ? (graph?.topology?.annotations ?? null) : null
-        }
-        editingNode={currentlyEditedNode}
-        newNodePosition={newNodePosition}
-        onClose={() => setNodeEditDialogOpen(false)}
-      />
+      <Choose>
+        <When condition={netlab}>
+          <NetlabNodeDialog
+            key={nodeDialogKey}
+            isOpen={isNodeEditDialogOpen}
+            graph={graph}
+            output={netlab!.output}
+            nodeName={currentlyEditedNode}
+            newNodePosition={newNodePosition}
+            onClose={() => setNodeEditDialogOpen(false)}
+          />
+        </When>
+        <Otherwise>
+          <NodeEditDialog
+            key={currentlyEditedNode}
+            isOpen={isNodeEditDialogOpen}
+            // Only read while the dialog is open, otherwise every edit renders the whole editor again
+            graph={graph}
+            editingTopology={
+              isNodeEditDialogOpen
+                ? (graph?.topology?.definition ?? null)
+                : null
+            }
+            editingAnnotations={
+              isNodeEditDialogOpen
+                ? (graph?.topology?.annotations ?? null)
+                : null
+            }
+            editingNode={currentlyEditedNode}
+            newNodePosition={newNodePosition}
+            onClose={() => setNodeEditDialogOpen(false)}
+          />
+        </Otherwise>
+      </Choose>
     </>
   );
 });

@@ -1,0 +1,5 @@
+name: yamlerr
+nodes:
+  r1:
+   device: frr
+  - r2

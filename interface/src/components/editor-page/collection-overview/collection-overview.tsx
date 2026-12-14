@@ -8,6 +8,7 @@ import {Button} from 'primereact/button';
 
 import SBEmptyState from '@sb/components/common/sb-empty-state/sb-empty-state';
 import LabEntryPreview from '@sb/components/dashboard-page/lab-grid/lab-entry/lab-entry-preview/lab-entry-preview';
+import {ownGraph} from '@sb/lib/graph/topology-graph';
 import {
   useAuthUser,
   useClock,
@@ -123,21 +124,26 @@ const CollectionOverview = observer((props: CollectionOverviewProps) => {
               <ul className="sb-collection-overview-topologies">
                 {topologies.map(topology => {
                   const running = runningCount(topology.id);
-                  const nodes = topology.definition.nodeNames.length;
+                  const graph = ownGraph(topology);
+                  const nodes = graph?.definition.nodeNames.length ?? 0;
                   return (
                     <li key={topology.id}>
                       <button
                         className="sb-collection-overview-card"
                         onClick={() => tabStore.open(topology.id)}
                       >
-                        <LabEntryPreview topology={topology} />
+                        <LabEntryPreview topology={graph} />
                         <span className="sb-collection-overview-card-content">
                           <span className="sb-collection-overview-card-header">
                             <span className="sb-collection-overview-card-name">
                               {topology.definition.name}
                             </span>
                             <span className="sb-collection-overview-card-nodes">
-                              {nodes === 1 ? '1 node' : `${nodes} nodes`}
+                              <Choose>
+                                <When condition={!graph}>netlab</When>
+                                <When condition={nodes === 1}>1 node</When>
+                                <Otherwise>{`${nodes} nodes`}</Otherwise>
+                              </Choose>
                             </span>
                           </span>
                           <span className="sb-collection-overview-card-footer">

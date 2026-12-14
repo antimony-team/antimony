@@ -1,0 +1,9 @@
+name: nodemention
+defaults.device: frr
+nodes:
+  r1:
+    id: 5
+  r2:
+    id: 5
+links:
+- r1-r2

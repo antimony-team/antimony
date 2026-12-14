@@ -463,11 +463,9 @@ const labGroups = [
 function matchesLabSearch(lab: Lab, search: string) {
   return (
     search === '' ||
-    [
-      lab.name,
-      lab.topologyDefinition.definition.name ?? '',
-      lab.creator.name,
-    ].some(value => matchesSearch(value, search))
+    [lab.name, lab.topologyName, lab.creator.name].some(value =>
+      matchesSearch(value, search),
+    )
   );
 }
 

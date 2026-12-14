@@ -1,0 +1,4 @@
+Errors encountered while processing bad.yml
+IncorrectValue in links: Link string r2-r5 in links[2] refers to an unknown node r5
+... See also: https://netlab.tools/links/#link-formats
+Fatal error in netlab: Cannot proceed beyond this point due to errors, exiting

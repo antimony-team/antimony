@@ -30,7 +30,7 @@ interface SelectionOverlayProps {
   onSendToBack: () => void;
   onUngroup: () => void;
   onDelete: () => void;
-  onDeleteWithContents: () => void;
+  onDeleteWithContents: (() => void) | null;
 }
 
 /**

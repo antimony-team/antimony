@@ -7,6 +7,7 @@ import {TopologyDocument} from '@sb/lib/editor/document/topology-document';
 import {DraftStorage} from '@sb/lib/editor/draft-storage';
 import {CollectionStore} from '@sb/lib/stores/collection-store';
 import {DeviceStore} from '@sb/lib/stores/device-store';
+import {NetlabStore} from '@sb/lib/stores/netlab-store';
 import {SchemaStore} from '@sb/lib/stores/schema-store';
 import {TopologyStore} from '@sb/lib/stores/topology-store';
 import {FetchState} from '@sb/types/types';
@@ -63,6 +64,7 @@ export class EditorTabStore {
     // Only whether the user is logged in, the tabs are put away on logout
     private readonly dataBinder: {readonly isLoggedIn: boolean},
     private readonly topologyStore: TopologyStore,
+    private readonly netlabStore: NetlabStore,
     private readonly collectionStore: CollectionStore,
     private readonly deviceStore: DeviceStore,
     private readonly schemaStore: SchemaStore,
@@ -282,6 +284,7 @@ export class EditorTabStore {
       return new TopologyDocument(
         topology,
         this.topologyStore,
+        this.netlabStore,
         this.collectionStore,
         this.deviceStore,
         this.schemaStore,

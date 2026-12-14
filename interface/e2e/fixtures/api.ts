@@ -45,8 +45,11 @@ export type PolicyFinding = {
   message: string;
 };
 
+export type TopologyType = 'containerlab' | 'netlab';
+
 export type TopologyOut = {
   id: string;
+  type: TopologyType;
   definition: string;
   annotations: string;
   syncUrl: string;
@@ -134,6 +137,23 @@ export function topologyDefinition(
   );
 }
 
+/** A netlab topology of FRR routers (r1 and r2 by default), connected in a chain. */
+export function netlabDefinition(
+  name: string,
+  nodes: string[] = ['r1', 'r2'],
+): string {
+  const nodeLines = nodes.map(node => `  ${node}:\n`).join('');
+  const links = nodes
+    .slice(1)
+    .map((node, i) => `- ${nodes[i]}-${node}\n`)
+    .join('');
+
+  return (
+    `name: ${name}\ndefaults.device: frr\n\nnodes:\n${nodeLines}` +
+    (links ? `\nlinks:\n${links}` : '')
+  );
+}
+
 /** Annotations that place the nodes next to each other, as the graph editor would store them. */
 export function nodeAnnotations(nodes: string[] = ['host1', 'host2']): string {
   return JSON.stringify({
@@ -215,9 +235,10 @@ export class AntimonyApi {
     collectionId: string,
     definition: string,
     annotations = '{}',
+    type: TopologyType = 'containerlab',
   ): Promise<string> {
     return this.call<string>('POST', '/topologies', {
-      type: 'containerlab',
+      type,
       collectionId,
       definition,
       annotations,

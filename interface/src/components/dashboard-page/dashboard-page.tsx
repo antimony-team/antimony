@@ -102,7 +102,7 @@ const DashboardPage = observer(() => {
       if (!lab.topologyId) return;
       topologies.set(lab.topologyId, {
         id: lab.topologyId,
-        name: lab.topologyDefinition.definition.name ?? '',
+        name: lab.topologyName,
         collectionId: lab.collectionId,
       });
     });

@@ -1,0 +1,4 @@
+Errors encountered while processing topology.yml
+IncorrectValue in nodes: Duplicate static node ID 5 on node r2
+... See also: https://netlab.tools/nodes/#node-augment
+Fatal error in netlab: Cannot proceed beyond this point due to errors, exiting

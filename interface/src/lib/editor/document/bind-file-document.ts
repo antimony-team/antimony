@@ -51,6 +51,7 @@ export class BindFileDocument extends BaseDocument {
         editable: true,
         state: 'ready',
         unavailableReason: null,
+        problems: null,
         get fileName() {
           return title();
         },

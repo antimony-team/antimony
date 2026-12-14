@@ -19,6 +19,9 @@
 .sb-editor-graph, .sb-topology-editor-splitter-gutter
   transition: opacity 0.08s ease-in
 
+.sb-editor-graph
+  position: relative
+
 .sb-topology-editor-toolbar
   // Lets the view switch hide its labels when the toolbar gets narrow
   container-type: inline-size
@@ -101,12 +104,20 @@
   .sb-editor-view-switch
     margin-left: auto
 
-  .sb-topology-editor-deploy-button
+  .sb-topology-editor-deploy-button, .sb-topology-editor-generate-button
     height: 40px
     padding: 4px 16px
 
-    .pi
-      color: var(--success-color-text)
+  .sb-topology-editor-deploy-button .pi
+    color: var(--success-color-text)
+
+  .sb-topology-editor-generate-button
+    margin-right: 8px
+
+    .material-symbols-outlined
+      font-size: 20px
+      margin-right: 6px
+      color: var(--accent)
 
   .p-button.p-button-icon-only
     width: 42px
@@ -117,14 +128,14 @@
 
   // Only the icon is left when the toolbar gets narrow
   @container (max-width: 950px)
-    .sb-topology-editor-deploy-button
+    .sb-topology-editor-deploy-button, .sb-topology-editor-generate-button
       width: 40px
       padding: 0
 
       .p-button-label
         display: none
 
-      .p-button-icon
+      .p-button-icon, .material-symbols-outlined
         margin: 0
 
   // With enough space, both sides take the same width, which keeps the view switch in the middle
@@ -184,7 +195,7 @@
   gap: 8px
   color: var(--text-muted)
 
-  .sb-monaco-wrapper-error
+  .sb-monaco-wrapper-error, .sb-topology-editor-footer-netlab
     display: flex
     align-items: center
     user-select: none

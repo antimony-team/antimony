@@ -11,7 +11,7 @@ import {
 } from '@sb/lib/graph/annotation-geometry';
 import {GRID_SPACING, placeNodes} from '@sb/lib/graph/placement';
 import {graphLinks, readGraphNodes} from '@sb/lib/graph/topology-graph';
-import {RunTopology, Topology} from '@sb/types/domain/topology';
+import {GraphTopology} from '@sb/types/domain/topology';
 import {Position} from '@sb/types/types';
 
 const DOT_RADIUS = 1.2;
@@ -22,7 +22,7 @@ export interface GraphIcons {
 }
 
 export function generateGraph(
-  topology: Topology | RunTopology,
+  topology: GraphTopology,
   icons: GraphIcons,
 ): ElementDefinition[] {
   const elements: ElementDefinition[] = [];
@@ -73,7 +73,7 @@ export function generateGraph(
  * graph where they don't store a box of their own.
  */
 export function generateGroups(
-  topology: Topology | RunTopology,
+  topology: GraphTopology,
   elements: ElementDefinition[],
 ): GraphGroup[] {
   const positions = new Map<string, Position>();
@@ -94,7 +94,7 @@ export function generateGroups(
 }
 
 export function generateLayerItems(
-  topology: Topology | RunTopology,
+  topology: GraphTopology,
   groups: GraphGroup[],
 ): LayerItem[] {
   return readLayerItems(

@@ -130,7 +130,7 @@ describe('LabStore', () => {
     fetchTopology = vi.fn(async () => {});
     const topologyStore = {
       fetchSingle: fetchTopology,
-      readTopology: (text: string) =>
+      readGeneratedTopology: (text: string) =>
         text.includes('invalid') ? null : format.read(text),
       parseTopologyAnnotations: (text: string) => {
         try {

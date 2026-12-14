@@ -17,6 +17,7 @@ import TsWorker from 'monaco-editor/esm/vs/language/typescript/ts.worker?worker'
 import {configureMonacoYaml} from 'monaco-yaml';
 import YamlWorker from 'monaco-yaml/yaml.worker?worker';
 
+import SBEmptyState from '@sb/components/common/sb-empty-state/sb-empty-state';
 import {GraphSelection} from '@sb/components/editor-page/topology-editor/node-editor/state/graph-selection';
 import {
   DocumentFile,
@@ -53,6 +54,9 @@ import ICodeEditorViewState = monaco.editor.ICodeEditorViewState;
 // The ends of the model URIs the schemas of the text editor apply to
 const CONTAINERLAB_SUFFIX = '.clab.yaml';
 const ANNOTATIONS_SUFFIX = '.annotations.json';
+
+// The owner of the markers of the problems of a file, which aren't problems of the schema
+const PROBLEMS_OWNER = 'antimony-problems';
 
 window.MonacoEnvironment = {
   getWorker(_, label) {
@@ -151,9 +155,12 @@ const MonacoWrapper = observer(
       }
     }, [themeStore.scheme]);
 
+    // A file can get its buffer later, e.g. the one netlab generates
+    const activeBuffer = activeFile?.buffer ?? null;
+
     useEffect(() => {
       void showFile();
-    }, [document, activeFile]);
+    }, [document, activeFile, activeBuffer]);
 
     // The editor is created after the first run of the effects, so it waits for it
     useEffect(() => {
@@ -210,7 +217,20 @@ const MonacoWrapper = observer(
 
       const editor = editorRef.current;
       const file = documentRef.current?.activeFile;
-      if (!editor || !file?.buffer || !documentRef.current) return;
+      if (!editor || !file || !documentRef.current) return;
+
+      // A file that isn't there yet shows nothing, see the placeholder
+      if (!file.buffer) {
+        const currentModel = editor.getModel();
+        const viewState = editor.saveViewState();
+        if (currentModel && viewState) {
+          viewStates.current.set(currentModel, viewState);
+        }
+
+        editor.setModel(null);
+        props.setValidationError?.(null);
+        return;
+      }
 
       const {model} = modelOf(documentRef.current, file);
 
@@ -231,9 +251,7 @@ const MonacoWrapper = observer(
       }
 
       props.onLanguageChange(model.getLanguageId());
-
-      const markers = monaco.editor.getModelMarkers({resource: model.uri});
-      props.setValidationError?.(markers[0]?.message ?? null);
+      props.setValidationError?.(schemaError(model));
     }
 
     /**
@@ -267,12 +285,44 @@ const MonacoWrapper = observer(
       };
       buffer.onChange.register(bufferListener);
 
+      // Problems are marked in the text they were found in, Monaco moves them with later edits
+      const disposeProblems = reaction(
+        () => file.problems,
+        problems => {
+          if (!problems) {
+            monaco.editor.setModelMarkers(model, PROBLEMS_OWNER, []);
+          } else if (model.getValue() === problems.text) {
+            monaco.editor.setModelMarkers(
+              model,
+              PROBLEMS_OWNER,
+              problems.items.map(problem => {
+                const start = model.getPositionAt(problem.start);
+                const end = model.getPositionAt(problem.end);
+
+                return {
+                  severity: monaco.MarkerSeverity.Error,
+                  message: problem.message,
+                  source: problem.source,
+                  code: problem.code ?? undefined,
+                  startLineNumber: start.lineNumber,
+                  startColumn: start.column,
+                  endLineNumber: end.lineNumber,
+                  endColumn: end.column,
+                };
+              }),
+            );
+          }
+        },
+        {fireImmediately: true},
+      );
+
       const fileModel: FileModel = {
         model,
         file,
         document,
         dispose: () => {
           contentListener.dispose();
+          disposeProblems();
           buffer.onChange.unregister(bufferListener);
           model.dispose();
         },
@@ -503,8 +553,7 @@ const MonacoWrapper = observer(
         const model = editorRef.current?.getModel();
         if (!model) return;
 
-        const markers = monaco.editor.getModelMarkers({resource: model.uri});
-        props.setValidationError?.(markers[0]?.message ?? null);
+        props.setValidationError?.(schemaError(model));
       });
 
       monaco.editor.defineTheme(monacoTheme('dark'), AntimonyTheme);
@@ -573,8 +622,21 @@ const MonacoWrapper = observer(
 
     return (
       <>
-        <div className="h-full flex flex-column">
-          <If condition={isReadOnly}>
+        <div className="h-full flex flex-column relative">
+          <If condition={activeFile?.state === 'unavailable'}>
+            <div className="sb-monaco-wrapper-placeholder">
+              <SBEmptyState
+                title="Not available yet"
+                text={activeFile!.unavailableReason ?? ''}
+                icon={
+                  <span className="material-symbols-outlined">
+                    {activeFile!.icon}
+                  </span>
+                }
+              />
+            </div>
+          </If>
+          <If condition={isReadOnly && !!activeFile?.buffer}>
             <div className="sb-monaco-wrapper-readonly">
               <span>The current file is opened in read-only mode.</span>
             </div>
@@ -594,6 +656,15 @@ const MonacoWrapper = observer(
     );
   }),
 );
+
+// The first problem of the schema in a model, the problems of the file don't make it invalid
+function schemaError(model: ITextModel): string | null {
+  const markers = monaco.editor
+    .getModelMarkers({resource: model.uri})
+    .filter(marker => marker.owner !== PROBLEMS_OWNER);
+
+  return markers[0]?.message ?? null;
+}
 
 /**
  * The URI of the model of a file. The schemas of the text editor apply to

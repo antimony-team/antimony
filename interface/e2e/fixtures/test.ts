@@ -7,8 +7,10 @@ import {
   CollectionOptions,
   Credentials,
   InstanceState,
+  netlabDefinition,
   nodeAnnotations,
   topologyDefinition,
+  TopologyType,
 } from './api';
 
 export {expect} from '@playwright/test';
@@ -38,7 +40,9 @@ export type TopologyOptions = {
   collection?: Collection;
   // Options of the new collection, when no collection is given
   collectionOptions?: CollectionOptions;
-  // Node names of the topology (default: host1 and host2, connected)
+  // containerlab (default) or netlab, which can't be changed later
+  type?: TopologyType;
+  // Node names of the topology (default: host1 and host2, or r1 and r2 for netlab, connected)
   nodes?: string[];
   // A complete definition instead of the generated one. Its name must be the one passed to it.
   definition?: (name: string) => string;
@@ -190,11 +194,19 @@ export const test = base.extend<Fixtures>({
         options.collection ??
         (await createCollection(options.collectionOptions));
       const name = uniqueName('topology');
-      const nodes = options.nodes ?? ['host1', 'host2'];
+      const isNetlab = options.type === 'netlab';
+      const nodes =
+        options.nodes ?? (isNetlab ? ['r1', 'r2'] : ['host1', 'host2']);
+      const definition =
+        options.definition?.(name) ??
+        (isNetlab
+          ? netlabDefinition(name, nodes)
+          : topologyDefinition(name, nodes));
       const id = await (options.by?.api ?? api).createTopology(
         collection.id,
-        options.definition?.(name) ?? topologyDefinition(name, nodes),
+        definition,
         options.annotations ?? nodeAnnotations(nodes),
+        options.type,
       );
       created.push(id);
 

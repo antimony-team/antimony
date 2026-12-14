@@ -11,6 +11,7 @@ import {
   useGraphSelection,
 } from '@sb/components/editor-page/topology-editor/node-editor/state/graph-selection';
 import {GraphAction, keybindLabel} from '@sb/lib/graph/graph-keybinds';
+import {If} from '@sb/types/control';
 
 import './node-toolbar.sass';
 
@@ -79,6 +80,11 @@ interface NodeToolbarProps {
 
   // Only the tools for looking at the graph, without the ones that change it
   readOnly: boolean;
+
+  canAddNodes: boolean;
+
+  // Whether all nodes and links can be removed, the ones of a generated graph can't
+  canClear: boolean;
 }
 
 const NodeToolbar = observer((props: NodeToolbarProps) => {
@@ -117,25 +123,29 @@ const NodeToolbar = observer((props: NodeToolbarProps) => {
     <div className="sb-node-editor-toolbar">
       {POINTER_TOOLS.map(toolButton)}
       <Divider />
-      <Button
-        icon="pi pi-plus"
-        text
-        tooltip="Add node"
-        onClick={props.onAddNode}
-        aria-label="Add node"
-      />
-      <Divider />
+      <If condition={props.canAddNodes}>
+        <Button
+          icon="pi pi-plus"
+          text
+          tooltip="Add node"
+          onClick={props.onAddNode}
+          aria-label="Add node"
+        />
+        <Divider />
+      </If>
       {SHAPE_TOOLS.map(toolButton)}
       <Divider />
-      <Button
-        icon={<span className="material-symbols-outlined">select</span>}
-        text
-        disabled={graphSelection.count === 0}
-        onClick={props.onGroupSelection}
-        tooltip={`Group selection (${keybindLabel(GraphAction.Group)})`}
-        tooltipOptions={{showOnDisabled: true}}
-        aria-label="Group selection"
-      />
+      <span className="sb-tooltip-target">
+        <Button
+          icon={<span className="material-symbols-outlined">select</span>}
+          text
+          disabled={graphSelection.count === 0}
+          onClick={props.onGroupSelection}
+          tooltip={`Group selection (${keybindLabel(GraphAction.Group)})`}
+          tooltipOptions={{showOnDisabled: true}}
+          aria-label="Group selection"
+        />
+      </span>
       <Button
         icon={<span className="material-symbols-outlined">fit_screen</span>}
         text
@@ -143,13 +153,15 @@ const NodeToolbar = observer((props: NodeToolbarProps) => {
         onClick={props.onFitGraph}
         aria-label="Fit graph"
       />
-      <Button
-        icon="pi pi-trash"
-        text
-        onClick={props.onClear}
-        tooltip="Clear graph"
-        aria-label="Clear graph"
-      />
+      <If condition={props.canClear}>
+        <Button
+          icon="pi pi-trash"
+          text
+          onClick={props.onClear}
+          tooltip="Clear graph"
+          aria-label="Clear graph"
+        />
+      </If>
     </div>
   );
 });

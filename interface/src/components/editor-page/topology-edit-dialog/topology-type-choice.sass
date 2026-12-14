@@ -1,0 +1,64 @@
+.sb-topology-type-choice
+  display: flex
+  flex-direction: column
+  gap: 6px
+  margin: 0
+  padding: 0
+  border: none
+
+  > legend
+    margin-bottom: 6px
+    padding: 0
+
+.sb-topology-type-choice-options
+  display: grid
+  grid-template-columns: 1fr 1fr
+  gap: 8px
+
+.sb-topology-type-choice-option
+  display: flex
+  align-items: flex-start
+  gap: 10px
+  padding: 10px 12px
+  border: 1px solid var(--border)
+  border-radius: 8px
+  cursor: pointer
+
+  &:has(input:checked)
+    border-color: var(--accent)
+    background-color: var(--surface-selected)
+
+  &:has(input:focus-visible)
+    outline: 2px solid var(--accent)
+    outline-offset: 2px
+
+  > input
+    margin: 3px 0 0
+    accent-color: var(--accent)
+
+.sb-topology-type-choice-text
+  display: flex
+  flex-direction: column
+  gap: 2px
+
+.sb-topology-type-choice-label
+  font-weight: 500
+  color: var(--text)
+
+.sb-topology-type-choice-description
+  font-size: 13px
+  line-height: 1.4
+  color: var(--text-muted)
+
+.sb-topology-type-choice-hint
+  display: flex
+  align-items: flex-start
+  gap: 8px
+  margin: 4px 0 0
+  font-size: 13px
+  line-height: 1.4
+  color: var(--text-muted)
+
+  > .material-symbols-outlined
+    font-size: 18px
+    color: var(--info-color-text)

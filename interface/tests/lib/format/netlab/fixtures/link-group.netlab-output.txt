@@ -1,0 +1,4 @@
+Errors encountered while processing topology.yml
+IncorrectValue in links: Link string r2-r9 in links[core][2] refers to an unknown node r9
+... See also: https://netlab.tools/links/#link-formats
+Fatal error in netlab: Cannot proceed beyond this point due to errors, exiting

@@ -1,0 +1,14 @@
+name: linkattr
+defaults.device: frr
+nodes: [r1, r2, r3]
+links:
+- r1-r2
+- r1:
+    ipv4: notanip
+  r2:
+    foo: 1
+- interfaces:
+  - node: r1
+  - node: r4
+  - r9
+- [r2, r3, r8]

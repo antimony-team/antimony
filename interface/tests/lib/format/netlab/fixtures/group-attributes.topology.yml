@@ -1,0 +1,8 @@
+name: groupattr
+defaults.device: frr
+groups:
+  g1:
+    members: [r1]
+    foo: 1
+    bgp.as: x
+nodes: [r1]

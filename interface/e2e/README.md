@@ -60,6 +60,7 @@ e2e/
 | `bind-files`          | Files and directories of a topology, archive upload                         |
 | `code-editor`         | YAML and annotation files, validation, saving, undo, views, downloads, sync |
 | `graph-editor`        | Nodes, links, groups, shapes, lines, texts, selection, zoom                 |
+| `netlab`              | netlab topologies: generating, deleting the output, errors, adding nodes    |
 | `permissions`         | What the interface offers users who aren't admins                           |
 | `policy`              | How the interface reports unsafe topologies                                 |
 | `desktop`             | The interface as Antimony Desktop runs it, with the desktop login          |
@@ -91,7 +92,8 @@ tests' topologies (`topology-<8 hex digits>-…`) are touched.
 - Create the data a test needs through the fixtures (`fixtures/test.ts`), and use the UI only for what
   the test is about:
   - `createCollection`, `createTopology` and `createLab` create data with unique names, as the admin or,
-    with `by`, as another user. `createLab({deployed: true})` deploys the lab right away.
+    with `by`, as another user. `createLab({deployed: true})` deploys the lab right away, and
+    `type: 'netlab'` creates a netlab topology (r1 and r2) instead of a containerlab one.
   - `createUser({collections})` creates a user who isn't an admin and is a member of the given
     collections, with their own API client. `loginAs` also opens a browser page logged in as them.
   - Everything the fixtures create is deleted after the test, running labs are destroyed first.

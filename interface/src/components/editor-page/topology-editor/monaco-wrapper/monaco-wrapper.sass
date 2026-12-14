@@ -1,7 +1,9 @@
 .sb-monaco-wrapper
   margin-top: 4px
   position: relative
-  height: 100%
+  // The space the banners above leave
+  flex: 1 1 0
+  min-height: 0
 
   // Monaco colors its widgets with these, the colors of the app make them follow the color scheme. Monaco also
   // sets them on its context views, e.g. the code actions, which are monaco-components.
@@ -189,6 +191,15 @@
       .rename-input
         background-color: transparent !important
         color: inherit
+
+// Shown instead of a file that isn't there yet, e.g. a file netlab didn't generate
+.sb-monaco-wrapper-placeholder
+  position: absolute
+  inset: 0
+  z-index: 1
+  display: flex
+  justify-content: center
+  background-color: var(--surface-page)
 
 .sb-monaco-wrapper-readonly
   height: 40px

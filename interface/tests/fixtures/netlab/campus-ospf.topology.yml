@@ -1,0 +1,15 @@
+name: campus-ospf
+defaults.device: frr
+module: [ospf]
+nodes:
+  r1:
+  r2:
+  r3:
+  h1:
+    device: linux
+links:
+- r1-r2
+- r2-r3
+- r1-r3
+- r2-r3-h1
+- r1

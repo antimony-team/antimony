@@ -10,17 +10,20 @@ import SBDropdown, {
   SBDropdownRef,
 } from '@sb/components/common/sb-dropdown/sb-dropdown';
 import SBInput, {SBInputRef} from '@sb/components/common/sb-input/sb-input';
+import TopologyTypeChoice from '@sb/components/editor-page/topology-edit-dialog/topology-type-choice';
 import {TopologyDocument} from '@sb/lib/editor/document/topology-document';
 import {serializeAnnotations} from '@sb/lib/format/annotations-format';
 import {
   useCollectionStore,
   useEditorTabStore,
+  useServerConfig,
   useStatusMessages,
   useTopologyStore,
 } from '@sb/lib/stores/root-store';
 import {createTopologyTemplate} from '@sb/lib/topology-template';
 import {DialogAction, DialogState} from '@sb/lib/utils/hooks';
 import {fetchSyncUrl} from '@sb/lib/utils/utils';
+import {If} from '@sb/types/control';
 import {Topology, TopologyIn, TopologyType} from '@sb/types/domain/topology';
 import {ErrorCodes} from '@sb/types/error-codes';
 
@@ -45,6 +48,9 @@ interface TopologyEdit {
   name: string;
   syncUrl: string;
   collectionId: string;
+
+  // Only chosen when the topology is added
+  type: TopologyType;
 }
 
 const TopologyEditDialog = observer((props: TopologyEditDialogProps) => {
@@ -52,12 +58,14 @@ const TopologyEditDialog = observer((props: TopologyEditDialogProps) => {
     name: props.dialogState.state?.topology?.definition.name ?? '',
     syncUrl: props.dialogState.state?.topology?.syncUrl ?? '',
     collectionId: props.dialogState.state?.collectionId ?? '',
+    type: props.dialogState.state?.topology?.type ?? TopologyType.Containerlab,
   }));
 
   const topologyStore = useTopologyStore();
   const tabStore = useEditorTabStore();
   const collectionStore = useCollectionStore();
   const notificationStore = useStatusMessages();
+  const serverConfig = useServerConfig();
 
   const topologyNameRef = useRef<SBInputRef>(null);
   const topologySyncUrlRef = useRef<SBInputRef>(null);
@@ -75,6 +83,8 @@ const TopologyEditDialog = observer((props: TopologyEditDialogProps) => {
         props.dialogState.state?.topology?.syncUrl ?? '';
       editingTopology.collectionId =
         props.dialogState.state?.collectionId ?? '';
+      editingTopology.type =
+        props.dialogState.state?.topology?.type ?? TopologyType.Containerlab;
     });
   }, [props.dialogState.isOpen, props.dialogState.state]);
 
@@ -161,8 +171,8 @@ const TopologyEditDialog = observer((props: TopologyEditDialogProps) => {
       );
     } else if (props.dialogState.state.action === DialogAction.Add) {
       const newTopology: TopologyIn = {
-        ...createTopologyTemplate(editingTopology.name),
-        type: TopologyType.Containerlab,
+        ...createTopologyTemplate(editingTopology.name, editingTopology.type),
+        type: editingTopology.type,
         collectionId: editingTopology.collectionId,
         syncUrl: '',
       };
@@ -290,6 +300,17 @@ const TopologyEditDialog = observer((props: TopologyEditDialogProps) => {
           id="topology-edit-name"
           label="Name"
         />
+        <If
+          condition={
+            props.dialogState.state?.action === DialogAction.Add &&
+            serverConfig?.deployment.netlab.enabled
+          }
+        >
+          <TopologyTypeChoice
+            value={editingTopology.type}
+            onChange={type => (editingTopology.type = type)}
+          />
+        </If>
         <SBInput
           ref={topologySyncUrlRef}
           onValueSubmit={onSyncUrlChange}

@@ -9,6 +9,7 @@ import {DraftStorage} from '@sb/lib/editor/draft-storage';
 import {FileEditSource} from '@sb/lib/editor/file-buffer';
 import {GraphModel} from '@sb/lib/editor/graph-model';
 import {serializeAnnotations} from '@sb/lib/format/annotations-format';
+import {ownGraph} from '@sb/lib/graph/topology-graph';
 import {Topology, TopologyAnnotations} from '@sb/types/domain/topology';
 import {Result} from '@sb/types/result';
 
@@ -87,7 +88,7 @@ describe('TopologyDocument', () => {
       manager.renameNode('pc', 'client');
 
       expect(manager.topology!.definition.nodeNames).toContain('client');
-      expect(topology.definition.nodeNames).toContain('pc');
+      expect(ownGraph(topology)!.definition.nodeNames).toContain('pc');
     });
   });
 
@@ -848,7 +849,8 @@ topology:
 
       expect(doc.isEdited).toBe(false);
       expect(
-        topologyStore.lookup.get('topology-id')!.definition.nodeNames,
+        ownGraph(topologyStore.lookup.get('topology-id')!)!.definition
+          .nodeNames,
       ).toContain('client');
     });
 

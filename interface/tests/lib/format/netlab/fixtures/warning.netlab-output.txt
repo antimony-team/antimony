@@ -1,0 +1,8 @@
+Warning in groups: Group g1 uses an obsolete attribute node_data. Migrate node parameters into group definition
+... Set defaults.warnings.groups.node_data to False to hide this warning
+... See also: https://netlab.tools/groups/#groups-object-data
+Errors encountered while processing topology.yml
+IncorrectAttr in links: Invalid interface attribute 'foo' found in links[1].r1
+... use 'netlab show attributes interface' to display valid attributes
+... See also: https://netlab.tools/links/#link-attributes-intf
+Fatal error in netlab: Cannot proceed beyond this point due to errors, exiting

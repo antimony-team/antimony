@@ -35,6 +35,8 @@ import {
   useAuthUser,
   useCollectionStore,
   useEditorTabStore,
+  useNetlabStore,
+  useServerConfig,
   useStatusMessages,
   useTopologyStore,
 } from '@sb/lib/stores/root-store';
@@ -46,7 +48,7 @@ import {
 } from '@sb/lib/utils/persistent-state';
 import {downloadTopologyDefinition, isInDirectory} from '@sb/lib/utils/utils';
 import {If} from '@sb/types/control';
-import {BindFile, Topology} from '@sb/types/domain/topology';
+import {BindFile, Topology, TopologyType} from '@sb/types/domain/topology';
 import {FetchState, uuid4} from '@sb/types/types';
 
 import ExplorerTreeNode, {
@@ -81,6 +83,8 @@ const TopologyExplorer = observer((props: TopologyBrowserProps) => {
   const tabStore = useEditorTabStore();
   const collectionStore = useCollectionStore();
   const notificationStore = useStatusMessages();
+  const netlabStore = useNetlabStore();
+  const serverConfig = useServerConfig();
 
   const contextMenuRef = useRef<SBContextMenuRef | null>(null);
   const contextMenuTarget = useRef<string | null>(null);
@@ -474,6 +478,19 @@ const TopologyExplorer = observer((props: TopologyBrowserProps) => {
     });
   }
 
+  async function onDeleteGeneratedFiles(topologyId: string) {
+    const result = await netlabStore.delete(topologyId);
+
+    if (result.isErr()) {
+      notificationStore.error(
+        result.error.message,
+        'Failed to delete the generated files',
+      );
+    } else {
+      notificationStore.success('Generated files have been deleted.');
+    }
+  }
+
   async function onDeleteTopologyConfirm(topologyId: string) {
     const result = await topologyStore.delete(topologyId);
 
@@ -616,6 +633,11 @@ const TopologyExplorer = observer((props: TopologyBrowserProps) => {
   const onDeleteTopologyContext = () => {
     if (!contextMenuTarget.current) return;
     onDeleteTopology(contextMenuTarget.current);
+  };
+
+  const onDeleteGeneratedFilesContext = () => {
+    if (!contextMenuTarget.current) return;
+    void onDeleteGeneratedFiles(contextMenuTarget.current);
   };
 
   const onEditBindFileContext = () => {
@@ -765,23 +787,37 @@ const TopologyExplorer = observer((props: TopologyBrowserProps) => {
       });
 
       if (canEdit) {
-        entries.push(
-          {
-            separator: true,
-          },
-          {
-            id: 'delete',
-            label: 'Delete',
-            icon: 'pi pi-trash',
-            className: 'sb-menuitem-danger',
-            command: onDeleteTopologyContext,
-          },
-        );
+        entries.push({
+          separator: true,
+        });
+
+        // Mostly for debugging netlab, generating the topology again creates them
+        if (
+          topology.type === TopologyType.Netlab &&
+          serverConfig?.deployment.netlab.enabled
+        ) {
+          entries.push({
+            id: 'delete-generated',
+            label: 'Delete generated files',
+            icon: (
+              <span className="material-symbols-outlined">delete_sweep</span>
+            ),
+            command: onDeleteGeneratedFilesContext,
+          });
+        }
+
+        entries.push({
+          id: 'delete',
+          label: 'Delete',
+          icon: 'pi pi-trash',
+          className: 'sb-menuitem-danger',
+          command: onDeleteTopologyContext,
+        });
       }
 
       return entries;
     },
-    [authUser, collectionStore.lookup, topologyStore.lookup],
+    [authUser, collectionStore.lookup, topologyStore.lookup, serverConfig],
   );
 
   const getBindFileContextMenu = useCallback(

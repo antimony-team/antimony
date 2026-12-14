@@ -1,0 +1,6 @@
+name: noname
+defaults.device: frr
+nodes:
+- name: r1
+- device: frr
+- 42

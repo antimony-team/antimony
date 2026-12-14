@@ -7,7 +7,7 @@ import {ContainerlabFile} from '@sb/lib/format/containerlab/containerlab-types';
 import {DefinitionError, TopologyFormat} from '@sb/lib/format/topology-format';
 import {
   TopologyCapabilities,
-  TopologyDefinition,
+  TopologySource,
 } from '@sb/types/domain/topology-definition';
 import {YAMLDocument} from '@sb/types/types';
 
@@ -16,7 +16,7 @@ import {YAMLDocument} from '@sb/types/types';
  * Containerlab renders every file as a template and expands environment
  * variables before it reads the YAML, both are kept as they are written.
  */
-export class ContainerlabFormat extends TopologyFormat {
+export class ContainerlabFormat extends TopologyFormat<ContainerlabDefinition> {
   public readonly capabilities: TopologyCapabilities = {
     namedInterfaces: true,
     multiNodeLinks: false,
@@ -42,7 +42,8 @@ export class ContainerlabFormat extends TopologyFormat {
     );
   }
 
-  public check(definition: TopologyDefinition): DefinitionError | null {
+  // Only the document is checked, so any definition of the format can be
+  public check(definition: TopologySource): DefinitionError | null {
     const validator = this.getValidator();
     if (!validator) {
       return {path: '', message: 'The containerlab schema is not loaded'};

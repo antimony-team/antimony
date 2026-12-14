@@ -103,7 +103,12 @@ export interface AddedNode {
   definition: unknown;
 }
 
-export interface TopologyDefinition {
+/**
+ * The file of a topology as its users write it. A format whose files are the
+ * nodes and links of the topology reads them as definitions, others generate
+ * the definition from the source, e.g. netlab.
+ */
+export interface TopologySource {
   /*
    * The document of the file. Only the formats read it, and the clipboard,
    * which copies the definitions of nodes and links as they are written.
@@ -112,6 +117,19 @@ export interface TopologyDefinition {
 
   readonly name: string | undefined;
 
+  // Whether both sources have the same content, however it's formatted
+  equals(other: TopologySource): boolean;
+
+  // The text of the topology, as it was written or as an edit produced it
+  toString(): string;
+
+  setName(name: string): TopologySource;
+}
+
+/**
+ * The nodes and links of a topology, which the graph draws and edits.
+ */
+export interface TopologyDefinition extends TopologySource {
   // The names of the nodes, without resolving them
   readonly nodeNames: readonly string[];
 
@@ -124,12 +142,6 @@ export interface TopologyDefinition {
 
   // The links that have an endpoint at the given node
   linksOf(nodeName: string): TopologyLink[];
-
-  // Whether both definitions have the same content, however it's formatted
-  equals(other: TopologyDefinition): boolean;
-
-  // The text of the topology, as it was written or as an edit produced it
-  toString(): string;
 
   setName(name: string): TopologyDefinition;
 

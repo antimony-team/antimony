@@ -87,8 +87,8 @@ interface SelectionBarProps {
   onSendToBack: () => void;
   onUngroup: () => void;
   onDelete: () => void;
-  // Deletes a group with everything inside it
-  onDeleteWithContents: () => void;
+  // Deletes a group with everything inside it, null if its nodes can't be deleted
+  onDeleteWithContents: (() => void) | null;
 }
 
 /**
@@ -428,8 +428,16 @@ const SelectionBar = memo((props: SelectionBarProps) => {
           text
           icon="pi pi-trash"
           className="sb-selection-bar-delete"
-          onClick={isGroup ? props.onDeleteWithContents : props.onDelete}
-          data-pr-tooltip={isGroup ? 'Delete group and nodes' : 'Delete'}
+          onClick={
+            isGroup && props.onDeleteWithContents
+              ? props.onDeleteWithContents
+              : props.onDelete
+          }
+          data-pr-tooltip={
+            isGroup && props.onDeleteWithContents
+              ? 'Delete group and nodes'
+              : 'Delete'
+          }
           aria-label="Delete"
         />
       </span>

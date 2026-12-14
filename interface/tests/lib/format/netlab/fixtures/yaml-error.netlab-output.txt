@@ -1,0 +1,7 @@
+Fatal error in netlab: Cannot read YAML from /srv/lab/topology.yml
+... while parsing a block mapping
+...   in "/srv/lab/topology.yml",
+... line 3, column 3
+... expected <block end>, but found '-'
+...   in "/srv/lab/topology.yml",
+... line 5, column 3

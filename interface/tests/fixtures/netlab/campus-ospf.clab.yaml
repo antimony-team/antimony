@@ -1,0 +1,77 @@
+name: topology
+prefix: "clab"
+
+mgmt:
+  network: netlab_mgmt
+  ipv4-subnet: 192.168.121.0/24
+  ipv6-subnet: fd00:df:1ab::/64
+topology:
+  nodes:
+    r1:
+      mgmt-ipv4: 192.168.121.101
+      kind: frr
+      exec: ['sleep 1']
+      daemons: ['zebra', 'ospfd', 'ospf6d']
+      image: quay.io/frrouting/frr:10.7.1
+      group: 
+      binds:
+      - node_files/r1/initial:/etc/config/01-initial.sh
+      - node_files/r1/ospf:/etc/config/02-ospf.sh
+      - node_files/-shared-hosts:/etc/hosts:ro
+    r2:
+      mgmt-ipv4: 192.168.121.102
+      kind: frr
+      exec: ['sleep 1']
+      daemons: ['zebra', 'ospfd', 'ospf6d']
+      image: quay.io/frrouting/frr:10.7.1
+      group: 
+      binds:
+      - node_files/r2/initial:/etc/config/01-initial.sh
+      - node_files/r2/ospf:/etc/config/02-ospf.sh
+      - node_files/-shared-hosts:/etc/hosts:ro
+    r3:
+      mgmt-ipv4: 192.168.121.103
+      kind: frr
+      exec: ['sleep 1']
+      daemons: ['zebra', 'ospfd', 'ospf6d']
+      image: quay.io/frrouting/frr:10.7.1
+      group: 
+      binds:
+      - node_files/r3/initial:/etc/config/01-initial.sh
+      - node_files/r3/ospf:/etc/config/02-ospf.sh
+      - node_files/-shared-hosts:/etc/hosts:ro
+    h1:
+      mgmt-ipv4: 192.168.121.104
+      kind: linux
+      restart-policy: 'no'
+      image: python:3.13-alpine
+      group: netlab_no_reload,netlab_no_collect
+      binds:
+      - node_files/-shared-hosts:/etc/hosts:ro
+
+    topology_4:
+      kind: bridge
+
+  links:
+  - endpoints:
+    - "r1:eth1"
+    - "r2:eth1"
+  - endpoints:
+    - "r2:eth2"
+    - "r3:eth1"
+  - endpoints:
+    - "r1:eth2"
+    - "r3:eth2"
+  - endpoints:
+    - "r2:eth3"
+    - "topology_4:bni0n2i3"
+  - endpoints:
+    - "r3:eth3"
+    - "topology_4:bni0n3i3"
+  - endpoints:
+    - "h1:eth1"
+    - "topology_4:bni0n4i1"
+  - type: dummy
+    endpoint:
+      node: "r1"
+      interface: "eth3"

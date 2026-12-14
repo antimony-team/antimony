@@ -78,7 +78,7 @@ const LabEntry = observer((props: LabEntryProps) => {
   const topologyName = useMemo(() => {
     if (!props.lab.topologyId) return null;
 
-    const topologyName = props.lab.topologyDefinition.definition.name;
+    const topologyName = props.lab.topologyName;
 
     // It is possible that the topology has been deleted but the lab still has
     // the old topology ID.

@@ -1,0 +1,6 @@
+name: toplevel
+defaults.device: frr
+foo: bar
+bgp.as: abc
+module: [bgp]
+nodes: [r1]

@@ -119,7 +119,7 @@ const NodeEditDialog = (props: NodeEditDialogProps) => {
 
     return new NodeEditor(
       schemaStore.clabSchema,
-      topologyStore.format,
+      topologyStore.containerlabFormat,
       props.editingNode ?? '',
       props.editingTopology,
       props.editingAnnotations,
@@ -127,7 +127,7 @@ const NodeEditDialog = (props: NodeEditDialogProps) => {
     );
   }, [
     schemaStore.clabSchema,
-    topologyStore.format,
+    topologyStore.containerlabFormat,
     props.editingNode,
     props.editingTopology,
     props.editingAnnotations,

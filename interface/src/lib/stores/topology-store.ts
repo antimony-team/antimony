@@ -2,6 +2,8 @@ import {action, observable, runInAction} from 'mobx';
 
 import {ArchiveUploadFile} from '@sb/components/editor-page/archive-upload-dialog/archive-upload-dialog';
 import {AnnotationsFormat} from '@sb/lib/format/annotations-format';
+import {ContainerlabFormat} from '@sb/lib/format/containerlab/containerlab-format';
+import {NetlabFormat} from '@sb/lib/format/netlab/netlab-format';
 import {TopologyFormat} from '@sb/lib/format/topology-format';
 import {DataBinder, DataResponse} from '@sb/lib/stores/data-binder/data-binder';
 import {DataStore, DataStoreDependency} from '@sb/lib/stores/data-store';
@@ -15,8 +17,12 @@ import {
   TopologyAnnotations,
   TopologyIn,
   TopologyOut,
+  TopologyType,
 } from '@sb/types/domain/topology';
-import {TopologyDefinition} from '@sb/types/domain/topology-definition';
+import {
+  TopologyDefinition,
+  TopologySource,
+} from '@sb/types/domain/topology-definition';
 import {Result} from '@sb/types/result';
 import {uuid4} from '@sb/types/types';
 
@@ -27,8 +33,9 @@ export class TopologyStore extends DataStore<
 > {
   @observable accessor bindFileLookup: Map<string, BindFile> = new Map();
 
-  // The format the topologies are written in
-  public readonly format: TopologyFormat;
+  // The formats of the topology types
+  public readonly containerlabFormat: ContainerlabFormat;
+  public readonly netlabFormat = new NetlabFormat();
 
   private dataBinder: DataBinder;
   private schemaStore: SchemaStore;
@@ -41,13 +48,20 @@ export class TopologyStore extends DataStore<
     rootStore: RootStore,
     dataBinder: DataBinder,
     schemaStore: SchemaStore,
-    format: TopologyFormat,
+    containerlabFormat: ContainerlabFormat,
     dependencies: DataStoreDependency[] = [],
   ) {
     super(rootStore, dependencies);
     this.dataBinder = dataBinder;
     this.schemaStore = schemaStore;
-    this.format = format;
+    this.containerlabFormat = containerlabFormat;
+  }
+
+  // The format topologies of the type are written in
+  public formatOf(type: TopologyType): TopologyFormat {
+    return type === TopologyType.Netlab
+      ? this.netlabFormat
+      : this.containerlabFormat;
   }
 
   protected get resourcePath(): string {
@@ -204,11 +218,26 @@ export class TopologyStore extends DataStore<
   }
 
   /**
-   * Reads the text of a topology as its definition, null if it isn't valid.
-   * The definition keeps the text as it's written.
+   * Reads the text of a topology in the format of its type, null if it isn't
+   * valid. The source keeps the text as it's written.
    */
-  public readTopology(definitionString: string): TopologyDefinition | null {
-    return this.format.parse(definitionString);
+  public readTopology(
+    definitionString: string,
+    type: TopologyType,
+  ): TopologySource | null {
+    return this.formatOf(type).parse(definitionString);
+  }
+
+  /**
+   * Reads a containerlab topology the server generated, e.g. the one a lab
+   * deploys, null if it isn't YAML. It isn't checked against the schema: the
+   * server deploys what containerlab accepts, which isn't always what the
+   * schema allows, e.g. the empty groups netlab writes.
+   */
+  public readGeneratedTopology(
+    definitionString: string,
+  ): TopologyDefinition | null {
+    return this.containerlabFormat.read(definitionString);
   }
 
   /**
@@ -265,7 +294,7 @@ export class TopologyStore extends DataStore<
     source: TopologyOut | Partial<TopologyIn>,
   ) {
     if (source.definition) {
-      const definition = this.readTopology(source.definition);
+      const definition = this.readTopology(source.definition, target.type);
 
       if (definition) {
         target.definition = definition;
@@ -308,7 +337,7 @@ export class TopologyStore extends DataStore<
   }
 
   private parseTopology(input: TopologyOut): Topology | null {
-    const definition = this.readTopology(input.definition);
+    const definition = this.readTopology(input.definition, input.type);
 
     if (!definition) {
       console.error('[NET] Failed to parse incoming topology: ', input);

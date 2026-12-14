@@ -2,6 +2,7 @@ import {computed} from 'mobx';
 
 import {FileBuffer, FileEditSource} from '@sb/lib/editor/file-buffer';
 import {serializeAnnotations} from '@sb/lib/format/annotations-format';
+import {NetlabSource} from '@sb/lib/format/netlab/netlab-source';
 import {GraphViewport} from '@sb/lib/graph/cytoscape-utils';
 import {PastedElements} from '@sb/lib/graph/graph-clipboard';
 import {nextInterface} from '@sb/lib/graph/interfaces';
@@ -33,6 +34,7 @@ import {
 import {
   FreeShapeAnnotation,
   FreeTextAnnotation,
+  GraphTopology,
   GroupStyleAnnotation,
   NodeAnnotation,
   Topology,
@@ -72,8 +74,30 @@ export interface GraphDevices {
   getInterfaceConfig(kind?: string): Parameters<typeof nextInterface>[2];
 }
 
+/**
+ * Where the nodes and links of the graph come from: the definition file, which
+ * the graph edits, or a definition generated from the topology by netlab. The
+ * graph adds nodes and links to that topology, but doesn't change the
+ * generated ones.
+ */
+export type GraphDefinition =
+  | {kind: 'file'; buffer: FileBuffer<TopologyDefinition>}
+  | {
+      kind: 'generated';
+      value: () => TopologyDefinition | null;
+
+      // The topology the definition is generated from
+      source: FileBuffer<NetlabSource>;
+
+      // Whether a generated node is one of the topology, not one netlab added like the bridge of a LAN
+      isTopologyNode: (nodeName: string) => boolean;
+    };
+
+// The topology the graph shows, with the definition the graph is drawn from
+export type ShownTopology = Omit<Topology, 'definition'> & GraphTopology;
+
 export interface GraphModelOptions {
-  definition: FileBuffer<TopologyDefinition>;
+  definition: GraphDefinition;
   annotations: FileBuffer<TopologyAnnotations>;
 
   // What the format of the topology can store
@@ -99,7 +123,7 @@ export interface GraphModelOptions {
 export class GraphModel {
   public readonly capabilities: TopologyCapabilities;
 
-  private readonly definitionBuffer: FileBuffer<TopologyDefinition>;
+  private readonly definition: GraphDefinition;
   private readonly annotationsBuffer: FileBuffer<TopologyAnnotations>;
   private readonly documentEdit: GraphModelOptions['edit'];
   private readonly readOnly: () => boolean;
@@ -110,7 +134,7 @@ export class GraphModel {
   public viewport: GraphViewport | null = null;
 
   constructor(options: GraphModelOptions) {
-    this.definitionBuffer = options.definition;
+    this.definition = options.definition;
     this.annotationsBuffer = options.annotations;
     this.capabilities = options.capabilities;
     this.documentEdit = options.edit;
@@ -123,14 +147,52 @@ export class GraphModel {
     return this.readOnly();
   }
 
+  // Whether the nodes and links are generated from the topology, e.g. by netlab
+  public get isGenerated(): boolean {
+    return this.definition.kind === 'generated';
+  }
+
+  /**
+   * Whether nodes and links can be changed and removed. The ones of a
+   * generated graph can't, only laid out.
+   */
+  public get canEditStructure(): boolean {
+    return !this.isReadOnly && this.definition.kind === 'file';
+  }
+
+  // Whether nodes and links can be added, a generated graph adds them to its topology
+  public get canAddNodesAndLinks(): boolean {
+    return !this.isReadOnly;
+  }
+
+  // Whether a node can be linked to others, in a generated graph only the nodes of the topology can
+  public canConnect(nodeName: string): boolean {
+    return (
+      this.canAddNodesAndLinks &&
+      (this.definition.kind === 'file' ||
+        this.definition.isTopologyNode(nodeName))
+    );
+  }
+
+  // Whether a node has the name, in a generated graph also one added to its topology since
+  public hasNode(nodeName: string): boolean {
+    if (this.definitionValue?.nodes.has(nodeName)) return true;
+
+    return (
+      this.definition.kind === 'generated' &&
+      !!this.definition.source.value?.nodeNames.includes(nodeName)
+    );
+  }
+
   /**
    * The topology the graph shows: the saved topology with the definition and
-   * annotations of the files. Null until the definition could be read once.
+   * annotations of the files. Null until the definition could be read once,
+   * or until there is a generated one.
    */
   @computed
-  public get topology(): Topology | null {
+  public get topology(): ShownTopology | null {
     const saved = this.savedTopology();
-    const definition = this.definitionBuffer.value;
+    const definition = this.definitionValue;
     if (!saved || !definition) return null;
 
     return {
@@ -156,7 +218,7 @@ export class GraphModel {
     let definition = updatedDefinition;
     let annotations = updatedAnnotations ?? current.annotations;
 
-    const converted = convertGraphLabels(definition, annotations);
+    const converted = this.convertLabels(definition, annotations);
     if (converted) {
       definition = converted.definition;
       annotations = converted.annotations;
@@ -176,7 +238,7 @@ export class GraphModel {
     const current = this.current;
     if (!current || this.isReadOnly) return;
 
-    const converted = convertGraphLabels(
+    const converted = this.convertLabels(
       current.definition,
       updatedAnnotations,
     );
@@ -197,7 +259,7 @@ export class GraphModel {
    */
   public clear() {
     const current = this.current;
-    if (!current || this.isReadOnly) return;
+    if (!current || !this.canEditStructure) return;
 
     const {definition} = current;
     this.apply(
@@ -225,7 +287,7 @@ export class GraphModel {
     const current = this.current;
     if (!current) return;
 
-    const converted = convertGraphLabels(
+    const converted = this.convertLabels(
       current.definition,
       current.annotations,
     );
@@ -234,8 +296,16 @@ export class GraphModel {
       definition,
       converted?.annotations ?? current.annotations,
     );
+    // A generated graph shows the nodes added to its topology once it's generated again
+    const nodeNames =
+      this.definition.kind === 'generated'
+        ? [
+            ...definition.nodeNames,
+            ...(this.definition.source.value?.nodeNames ?? []),
+          ]
+        : definition.nodeNames;
     const completed = removeOrphanedNodeAnnotations(
-      definition,
+      nodeNames,
       convertLegacyGroups(placed) ?? placed,
     );
 
@@ -406,11 +476,15 @@ export class GraphModel {
   /**
    * Adds pasted elements in one edit. Groups and shapes are placed in front of
    * all others and texts in front of all texts, in the order they were in.
+   * Nodes and links are left out if the structure can't be edited.
    */
-  public pasteElements(pasted: PastedElements) {
+  public pasteElements(elements: PastedElements) {
     const current = this.current;
     if (!current) return;
 
+    const pasted = this.canEditStructure
+      ? elements
+      : {...elements, nodes: [], links: [], names: new Map()};
     const updatedTopology = current.definition.addNodes(
       pasted.nodes,
       pasted.links,
@@ -465,6 +539,7 @@ export class GraphModel {
   /**
    * Deletes the given nodes, links, groups, shapes and texts in one edit. The
    * members of a deleted group are only deleted if they are given as well.
+   * Nodes and links are kept if the structure can't be edited.
    *
    * @param nodeNames The names of the nodes to delete.
    * @param linkIndices The links to delete by their position in the topology.
@@ -472,13 +547,25 @@ export class GraphModel {
    * @param annotationIds The IDs of the shapes and texts to delete.
    */
   public deleteElements(
-    nodeNames: string[],
-    linkIndices: number[],
+    selectedNodeNames: string[],
+    selectedLinkIndices: number[],
     groupIds: string[],
     annotationIds: string[],
   ) {
     const current = this.current;
     if (!current) return;
+
+    const nodeNames = this.canEditStructure ? selectedNodeNames : [];
+    const linkIndices = this.canEditStructure ? selectedLinkIndices : [];
+    if (
+      nodeNames.length +
+        linkIndices.length +
+        groupIds.length +
+        annotationIds.length ===
+      0
+    ) {
+      return;
+    }
 
     // The links of deleted nodes are deleted with them
     const {definition} = current;
@@ -504,7 +591,9 @@ export class GraphModel {
    */
   public renameNode(nodeName: string, updatedNodeName: string) {
     const current = this.current;
-    if (!current || nodeName === updatedNodeName) return;
+    if (!current || !this.canEditStructure || nodeName === updatedNodeName) {
+      return;
+    }
 
     this.edit(
       current.definition.renameNode(nodeName, updatedNodeName),
@@ -525,7 +614,7 @@ export class GraphModel {
     interfaceName: string,
   ) {
     const current = this.current;
-    if (!current) return;
+    if (!current || !this.canEditStructure) return;
 
     this.edit(
       current.definition.renameInterface(
@@ -543,8 +632,22 @@ export class GraphModel {
    * @param nodeName2 The name of the second node to connect.
    */
   public connectNodes(nodeName1: string, nodeName2: string) {
+    if (this.definition.kind === 'generated') {
+      // netlab links a node to others, not to itself
+      if (
+        nodeName1 === nodeName2 ||
+        !this.canConnect(nodeName1) ||
+        !this.canConnect(nodeName2)
+      ) {
+        return;
+      }
+
+      this.editSource(source => source.connect(nodeName1, nodeName2));
+      return;
+    }
+
     const current = this.current;
-    if (!current || !this.deviceStore.data) return;
+    if (!current || !this.canEditStructure || !this.deviceStore.data) return;
 
     // Each end gets the next free interface in the pattern of the node's device.
     // A link from a node to itself needs two different ones.
@@ -574,6 +677,55 @@ export class GraphModel {
   }
 
   /**
+   * Adds a node to the topology of a generated graph, with its annotation,
+   * e.g. its position. The graph shows it once the topology is generated again.
+   */
+  public addTopologyNode(
+    nodeName: string,
+    annotation: Partial<NodeAnnotation>,
+  ) {
+    this.editSource(
+      source => source.addNode(nodeName),
+      annotations =>
+        updateNodeAnnotations(annotations, new Map([[nodeName, annotation]])),
+    );
+  }
+
+  // Changes the icon of a node, which the annotations store
+  public setNodeIcon(nodeName: string, icon: string) {
+    this.editGraphAnnotations(annotations =>
+      updateNodeAnnotations(annotations, new Map([[nodeName, {icon}]])),
+    );
+  }
+
+  /**
+   * Changes the topology of a generated graph, and the annotations in the same
+   * edit. Nothing is changed if the topology can't take the change.
+   */
+  private editSource(
+    change: (source: NetlabSource) => NetlabSource | null,
+    changeAnnotations?: (
+      annotations: TopologyAnnotations,
+    ) => TopologyAnnotations,
+  ) {
+    if (this.definition.kind !== 'generated' || this.isReadOnly) return;
+
+    const {source} = this.definition;
+    const updated = source.value ? change(source.value) : null;
+    if (!updated) return;
+
+    this.documentEdit(() => {
+      source.setValue(updated, FileEditSource.Structured);
+      if (changeAnnotations) {
+        this.annotationsBuffer.setValue(
+          changeAnnotations(this.annotationsBuffer.value ?? {}),
+          FileEditSource.Structured,
+        );
+      }
+    });
+  }
+
+  /**
    * Applies a change of the annotations as an edit from the graph. The change
    * gets the annotations with the legacy layout already converted, so it can
    * refer to legacy groups by their ID and its result isn't overwritten by them.
@@ -585,7 +737,7 @@ export class GraphModel {
     const current = this.current;
     if (!current) return;
 
-    const converted = convertGraphLabels(
+    const converted = this.convertLabels(
       current.definition,
       current.annotations,
     );
@@ -648,25 +800,44 @@ export class GraphModel {
     return annotations;
   }
 
-  // The definition and annotations as the graph reads them, null if the definition was never valid
-  private get current(): {
-    definition: TopologyDefinition;
-    annotations: TopologyAnnotations;
-  } | null {
-    const definition = this.definitionBuffer.value;
+  // The definition the graph is drawn from, null if the file was never valid or nothing was generated yet
+  private get definitionValue(): TopologyDefinition | null {
+    return this.definition.kind === 'file'
+      ? this.definition.buffer.value
+      : this.definition.value();
+  }
+
+  // The definition and annotations as the graph reads them, null without a definition
+  private get current(): GraphTopology | null {
+    const definition = this.definitionValue;
     if (!definition) return null;
 
     return {definition, annotations: this.annotationsBuffer.value ?? {}};
   }
 
+  /**
+   * Converts the graph-* labels of the definition to annotations, see
+   * convertGraphLabels. A generated definition isn't changed, its labels
+   * aren't the graph's.
+   */
+  private convertLabels(
+    definition: TopologyDefinition,
+    annotations: TopologyAnnotations,
+  ): ReturnType<typeof convertGraphLabels> {
+    if (this.definition.kind === 'generated') return null;
+
+    return convertGraphLabels(definition, annotations);
+  }
+
+  // Only the definition of the file is changed, a generated one isn't
   private apply(
     definition: TopologyDefinition | null,
     annotations: TopologyAnnotations | null,
     mergeKey?: string,
   ) {
     this.documentEdit(() => {
-      if (definition) {
-        this.definitionBuffer.setValue(definition, FileEditSource.Structured);
+      if (definition && this.definition.kind === 'file') {
+        this.definition.buffer.setValue(definition, FileEditSource.Structured);
       }
       if (annotations) {
         this.annotationsBuffer.setValue(annotations, FileEditSource.Structured);

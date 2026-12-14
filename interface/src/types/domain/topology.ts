@@ -1,4 +1,7 @@
-import {TopologyDefinition} from '@sb/types/domain/topology-definition';
+import {
+  TopologyDefinition,
+  TopologySource,
+} from '@sb/types/domain/topology-definition';
 import {User} from '@sb/types/domain/user';
 import {Position, uuid4} from '@sb/types/types';
 
@@ -47,15 +50,35 @@ export type Topology = {
   bindFiles: BindFile[];
   lastDeployFailed: boolean;
 
-  // What the topology means, with its document and its text
+  // The file of the topology, with its document and its text
+  definition: TopologySource;
+  annotations: TopologyAnnotations;
+};
+
+/**
+ * What the graph of a topology is drawn from: its nodes and links and their
+ * layout. The nodes and links are the topology's own definition in
+ * containerlab, the containerlab topology netlab generated in netlab.
+ */
+export type GraphTopology = {
   definition: TopologyDefinition;
   annotations: TopologyAnnotations;
 };
 
 // The topology a lab was deployed with
-export type RunTopology = {
-  definition: TopologyDefinition;
-  annotations: TopologyAnnotations;
+export type RunTopology = GraphTopology;
+
+// What netlab generated from a netlab topology, as the server sends it
+export type NetlabGenerateOut = {
+  // The definition netlab generated from
+  originalDefinition: string;
+
+  // The containerlab topology, its LAN bridges are named topology_<link index>
+  generatedClabTopology: string;
+
+  // netlab's transformed topology without its defaults, with sorted keys
+  generatedNetlabTopology: Record<string, unknown>;
+  generatedAt: string;
 };
 
 export enum TopologyType {

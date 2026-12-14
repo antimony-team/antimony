@@ -7,10 +7,10 @@ import {GraphSelection} from '@sb/components/editor-page/topology-editor/node-ed
 import {graphLinks} from '@sb/lib/graph/topology-graph';
 import {pluralize} from '@sb/lib/utils/utils';
 import {Choose, When} from '@sb/types/control';
-import {Topology} from '@sb/types/domain/topology';
+import {GraphTopology} from '@sb/types/domain/topology';
 
 interface TopologyFooterStatsProps {
-  topology: Topology | null;
+  topology: GraphTopology | null;
   graphSelection: GraphSelection;
 }
 

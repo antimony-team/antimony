@@ -69,6 +69,35 @@ export interface DocumentFile {
 
   // Null unless the file is ready
   readonly buffer: FileBuffer<unknown> | null;
+
+  // Problems found outside the text editor, e.g. by netlab, null if there are none
+  readonly problems: FileProblems | null;
+}
+
+/**
+ * A problem in the text of a file, which the text editor marks like the
+ * problems of the schema.
+ */
+export interface FileProblem {
+  // The offsets of the marked text
+  start: number;
+  end: number;
+
+  message: string;
+
+  // What found the problem, e.g. netlab, and its code, e.g. the category of the error
+  source: string;
+  code: string | null;
+}
+
+/**
+ * Problems found in a version of the text. The text editor marks them while
+ * the file has that text and moves them with the edits after, like the text
+ * they're about.
+ */
+export interface FileProblems {
+  text: string;
+  items: readonly FileProblem[];
 }
 
 // Supplies the selections of the text editor for history entries, null if the file isn't shown

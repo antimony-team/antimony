@@ -9,11 +9,13 @@ export class EditorPage {
   readonly explorer: Explorer;
   readonly editor: TopologyEditor;
   readonly graph: GraphEditor;
+  readonly netlab: NetlabStatus;
 
   constructor(readonly page: Page) {
     this.explorer = new Explorer(page);
     this.editor = new TopologyEditor(page);
     this.graph = new GraphEditor(page);
+    this.netlab = new NetlabStatus(page);
   }
 
   async goto(fileId?: string) {
@@ -130,6 +132,7 @@ export class TopologyEditor {
   readonly redo: Locator;
   readonly download: Locator;
   readonly deploy: Locator;
+  readonly generate: Locator;
   readonly syncOptions: Locator;
   readonly fileSwitch: Locator;
   readonly readOnlyBanner: Locator;
@@ -147,9 +150,12 @@ export class TopologyEditor {
     this.redo = this.toolbar.getByRole('button', {name: 'Redo', exact: true});
     this.download = this.toolbar.getByRole('button', {name: 'Download'});
     this.deploy = this.toolbar.getByRole('button', {name: 'Deploy topology'});
+    this.generate = this.toolbar.getByRole('button', {
+      name: 'Generate topology',
+    });
     this.syncOptions = this.toolbar.getByRole('button', {name: 'Sync options'});
     this.fileSwitch = this.toolbar.getByRole('button', {
-      name: /^(Topology|Annotations) file$/,
+      name: /^(Topology|Annotations|containerlab topology) file$/,
     });
     this.readOnlyBanner = page.locator('.sb-monaco-wrapper-readonly');
   }
@@ -179,8 +185,16 @@ export class TopologyEditor {
     return editorText(this.monaco);
   }
 
-  /** Switches between the topology file and its annotations. */
-  async switchFile(file: 'Topology' | 'Annotations') {
+  /** The errors marked in the text, e.g. the ones netlab reported. */
+  get errorMarkers(): Locator {
+    return this.monaco.locator('.squiggly-error');
+  }
+
+  /**
+   * Switches between the topology file, its annotations and, of a netlab topology, the containerlab
+   * topology netlab generated.
+   */
+  async switchFile(file: 'Topology' | 'Annotations' | 'containerlab topology') {
     await this.fileSwitch.click();
     await this.page
       .getByRole('listbox', {name: 'Files'})
@@ -226,6 +240,30 @@ export class TopologyEditor {
     const confirm = new ConfirmDialog(this.page);
     if (discard) await confirm.accept('Discard changes');
     else await confirm.reject('Keep editing');
+  }
+}
+
+/** What the graph of a netlab topology shows over it: whether netlab generated it, and how it failed. */
+export class NetlabStatus {
+  // "No graph yet", until netlab generated the topology once
+  readonly empty: Locator;
+  // The graph doesn't show the latest saved changes
+  readonly outdated: Locator;
+  readonly regenerate: Locator;
+  // netlab's output after it failed
+  readonly output: Locator;
+  // The number of netlab's errors in the footer
+  readonly errors: Locator;
+
+  constructor(page: Page) {
+    this.empty = page.locator('.sb-netlab-graph-empty');
+    this.outdated = page.locator('.sb-netlab-graph-alert');
+    this.regenerate = this.outdated.getByRole('button', {name: 'Regenerate'});
+    this.output = page.getByRole('log', {name: 'netlab output'});
+    this.errors = page
+      .locator('.sb-topology-editor-footer')
+      .getByRole('note')
+      .filter({hasText: 'netlab'});
   }
 }
 

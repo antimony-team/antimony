@@ -1,0 +1,12 @@
+name: vrf
+defaults.device: frr
+module: [vrf]
+vrfs:
+  red:
+    rd: notanrd
+    links:
+    - r1-r9
+nodes:
+  r1:
+    vrfs.blue.foo: 1
+  r2:

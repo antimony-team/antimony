@@ -1,0 +1,14 @@
+name: warnerr
+defaults.device: frr
+groups:
+  g1:
+    members: [r1]
+    node_data:
+      mtu: 1500
+nodes:
+  r1:
+  r2:
+links:
+- r1:
+    foo: bar
+  r2:

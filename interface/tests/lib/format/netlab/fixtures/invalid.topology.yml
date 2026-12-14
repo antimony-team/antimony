@@ -1,0 +1,9 @@
+name: x
+defaults.device: frr
+nodes:
+  r1:
+    bgp.as: abc
+  r2:
+links:
+- r1-r2
+- r2-r5

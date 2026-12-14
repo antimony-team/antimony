@@ -135,6 +135,11 @@ label
 .sb-edit-dialog
   width: 520px
 
+// Holds a button whose tooltip shows while it's disabled. PrimeReact moves such a button into a wrapper
+// React doesn't know about, so React must only ever remove this element, or insert next to it.
+.sb-tooltip-target
+  display: contents
+
 .sb-form
   display: flex
   flex-direction: column

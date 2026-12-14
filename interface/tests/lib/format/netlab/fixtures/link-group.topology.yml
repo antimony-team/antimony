@@ -1,0 +1,10 @@
+name: grouplink
+defaults.device: frr
+nodes: [r1, r2]
+links:
+- r1-r2
+- group: core
+  mtu: 1500
+  members:
+  - r1-r2
+  - r2-r9

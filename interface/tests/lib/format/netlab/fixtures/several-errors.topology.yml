@@ -1,0 +1,15 @@
+name: multi
+defaults.device: frr
+module: [ospf, bgp]
+nodes:
+  r1:
+    bgp.as: abc
+    foo: bar
+  r2:
+    bgp.as: 65001
+    ospf.area: [1]
+links:
+- r1-r2
+- r1:
+  r2:
+  bandwidth: fast

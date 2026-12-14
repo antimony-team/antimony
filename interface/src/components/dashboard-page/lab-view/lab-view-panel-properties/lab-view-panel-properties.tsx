@@ -38,9 +38,7 @@ const LabViewPanelProperties = (props: LabDialogPanelProps) => {
     void navigator.clipboard.writeText(location.href);
   }
 
-  const topologyName = useMemo(() => {
-    return props.lab.topologyDefinition.definition.name ?? '';
-  }, [props.lab.topologyDefinition]);
+  const topologyName = props.lab.topologyName;
 
   const [nodeCount, linkCount] = useMemo(() => {
     const {definition} = props.lab.topologyDefinition;

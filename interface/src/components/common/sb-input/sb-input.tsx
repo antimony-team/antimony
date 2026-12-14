@@ -41,6 +41,9 @@ interface SBInputProps {
   autoComplete?: string;
   invalid?: boolean;
 
+  // Shows the value without letting it be changed
+  disabled?: boolean;
+
   // Shows the error of a rejected value under the input, instead of in a tooltip next to it
   inlineError?: boolean;
 
@@ -135,7 +138,7 @@ const SBInput = forwardRef<SBInputRef, SBInputProps>((props, ref) => {
         props.onValueChange?.(e.target.value);
       }}
       capture={false}
-      disabled={false}
+      disabled={props.disabled ?? false}
       value={content}
       invalid={props.invalid}
       autoComplete={props.autoComplete}

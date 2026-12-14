@@ -25,6 +25,7 @@ import TopologyGraph, {
 import EdgeHalo from '@sb/components/editor-page/topology-editor/node-editor/edge-halo/edge-halo';
 import {
   ArrangeOptions,
+  generatedNodeMenu,
   graphMenu,
   groupMenu,
   linkMenu,
@@ -53,7 +54,7 @@ import {
   useGraphSelection,
 } from '@sb/components/editor-page/topology-editor/node-editor/state/graph-selection';
 import {GraphSelectionSnapshot} from '@sb/lib/editor/edit-history';
-import {GraphModel} from '@sb/lib/editor/graph-model';
+import {GraphModel, ShownTopology} from '@sb/lib/editor/graph-model';
 import {
   annotationBoxes,
   AnnotationItem,
@@ -168,7 +169,6 @@ import {
   FreeShapeAnnotation,
   FreeTextAnnotation,
   GroupStyleAnnotation,
-  Topology,
 } from '@sb/types/domain/topology';
 import {Position} from '@sb/types/types';
 
@@ -182,12 +182,15 @@ interface NodeEditorProps {
   graph: GraphModel;
 
   // The topology the graph shows, null until its definition could be read
-  openTopology: Topology | null;
+  openTopology: ShownTopology | null;
 
   onEditNode: (nodeName: string) => void;
 
   // Called with the position in the graph where the new node is placed
   onAddNode: (position: Position) => void;
+
+  // Whether the tool bar and the zoom control are shown
+  showControls: boolean;
 }
 
 const NUDGE_DISTANCE = 5;
@@ -2382,7 +2385,7 @@ const NodeEditor = observer((props: NodeEditorProps) => {
 
     if (containsPoint(boundsToBox(bounds), event.position)) {
       props.onEditNode(node.id());
-    } else {
+    } else if (props.graph.canEditStructure) {
       startNodeRename(node.id());
     }
   }
@@ -2426,7 +2429,14 @@ const NodeEditor = observer((props: NodeEditorProps) => {
     mouseEvent.preventDefault();
     mouseEvent.stopPropagation();
 
-    if (!contextMenuRef.current || graphSelection.isHandActive) return;
+    // The links of a generated graph can't be changed
+    if (
+      !contextMenuRef.current ||
+      graphSelection.isHandActive ||
+      props.graph.isGenerated
+    ) {
+      return;
+    }
 
     const edge = event.target as EdgeSingular;
     graphSelection.setMenuEdge(edge.id());
@@ -2486,6 +2496,8 @@ const NodeEditor = observer((props: NodeEditorProps) => {
       setContextMenuModel(
         graphMenu({
           canPaste: !!copiedElements.current || !!navigator.clipboard,
+          canAddNodes: props.graph.canAddNodesAndLinks,
+          canClear: props.graph.canEditStructure,
           onAddNode: () => addNodeAt(contextMenuPosition.current),
           onAddAnnotation: kind =>
             addAnnotationAt(kind, contextMenuPosition.current),
@@ -2514,16 +2526,24 @@ const NodeEditor = observer((props: NodeEditorProps) => {
     }
     menuTargetRef.current = event.target.id();
 
+    const nodeName = event.target.id();
     setContextMenuModel(
       graphSelection.count > 1
         ? currentSelectionMenu()
-        : nodeMenu({
-            ...clipboardActions,
-            onRename: () => startNodeRename(event.target.id()),
-            onEdit: onNodeEdit,
-            onConnect: onNodeConnectStart,
-            onDelete: onDeleteSelection,
-          }),
+        : props.graph.isGenerated
+          ? generatedNodeMenu({
+              canConnect: props.graph.canConnect(nodeName),
+              onEdit: onNodeEdit,
+              onConnect: onNodeConnectStart,
+              onCopyName: () => void navigator.clipboard?.writeText(nodeName),
+            })
+          : nodeMenu({
+              ...clipboardActions,
+              onRename: () => startNodeRename(nodeName),
+              onEdit: onNodeEdit,
+              onConnect: onNodeConnectStart,
+              onDelete: onDeleteSelection,
+            }),
     );
     showContextMenu(mouseEvent);
   }
@@ -2544,7 +2564,7 @@ const NodeEditor = observer((props: NodeEditorProps) => {
   function currentSelectionMenu() {
     return selectionMenu({
       ...clipboardActions,
-      count: graphSelection.count,
+      count: deletableCount(),
       canGroup: graphSelection.count > 0,
       canReorder: graphSelection.layerIds.length > 0,
       onGroup: onGroupSelection,
@@ -2565,7 +2585,10 @@ const NodeEditor = observer((props: NodeEditorProps) => {
       onSelectMembers: onSelectMembers,
       ...arrangeActions,
       onUngroup: onUngroup,
-      onDelete: onDeleteSelectionWithContents,
+      canDeleteNodes: props.graph.canEditStructure,
+      onDelete: props.graph.canEditStructure
+        ? onDeleteSelectionWithContents
+        : onDeleteSelection,
     });
   }
 
@@ -3075,9 +3098,16 @@ const NodeEditor = observer((props: NodeEditorProps) => {
     });
   }
 
+  // How many of the selected elements can be deleted, the nodes of a generated graph can't
+  function deletableCount() {
+    return props.graph.canEditStructure
+      ? graphSelection.count
+      : graphSelection.count - graphSelection.nodeIds.length;
+  }
+
   function onDeleteSelection() {
     const cy = cyRef.current;
-    if (!cy || graphSelection.count === 0) return;
+    if (!cy || deletableCount() === 0) return;
 
     const deletedGroups = groupsRef.current.filter(group =>
       graphSelection.groupIds.includes(group.id),
@@ -3247,7 +3277,7 @@ const NodeEditor = observer((props: NodeEditorProps) => {
 
   function startNodeRename(nodeId: string) {
     const node = cyRef.current?.getElementById(nodeId);
-    if (!node?.nonempty()) return;
+    if (!node?.nonempty() || !props.graph.canEditStructure) return;
 
     graphSelection.setLabelEdit({
       kind: LabelKind.Node,
@@ -3266,7 +3296,7 @@ const NodeEditor = observer((props: NodeEditorProps) => {
 
   function startInterfaceRename(edgeId: string, endpointIndex: number) {
     const edge = cyRef.current?.getElementById(edgeId);
-    if (!edge?.nonempty()) return;
+    if (!edge?.nonempty() || !props.graph.canEditStructure) return;
 
     graphSelection.setLabelEdit({
       kind: LabelKind.Interface,
@@ -3786,7 +3816,11 @@ const NodeEditor = observer((props: NodeEditorProps) => {
               onSendToBack={callbacks.onSendToBack}
               onUngroup={callbacks.onUngroup}
               onDelete={callbacks.onDeleteSelection}
-              onDeleteWithContents={callbacks.onDeleteSelectionWithContents}
+              onDeleteWithContents={
+                props.graph.canEditStructure
+                  ? callbacks.onDeleteSelectionWithContents
+                  : null
+              }
             />
           </>
         }
@@ -3800,18 +3834,22 @@ const NodeEditor = observer((props: NodeEditorProps) => {
         getSnapTargets={callbacks.getSnapTargets}
         onResize={callbacks.onResize}
       />
-      <ZoomControl
-        onZoomIn={callbacks.onZoomIn}
-        onZoomOut={callbacks.onZoomOut}
-        onReset={callbacks.onZoomReset}
-      />
-      <NodeToolbar
-        onAddNode={callbacks.onAddNode}
-        onFitGraph={callbacks.onFitGraph}
-        onGroupSelection={callbacks.onGroupSelection}
-        onClear={() => props.graph.clear()}
-        readOnly={isReadOnly}
-      />
+      <If condition={props.showControls}>
+        <ZoomControl
+          onZoomIn={callbacks.onZoomIn}
+          onZoomOut={callbacks.onZoomOut}
+          onReset={callbacks.onZoomReset}
+        />
+        <NodeToolbar
+          onAddNode={callbacks.onAddNode}
+          onFitGraph={callbacks.onFitGraph}
+          onGroupSelection={callbacks.onGroupSelection}
+          onClear={() => props.graph.clear()}
+          readOnly={isReadOnly}
+          canAddNodes={props.graph.canAddNodesAndLinks}
+          canClear={props.graph.canEditStructure}
+        />
+      </If>
       <If condition={isReadOnly}>
         <div className="sb-node-editor-readonly">
           The current file is opened in read-only mode.

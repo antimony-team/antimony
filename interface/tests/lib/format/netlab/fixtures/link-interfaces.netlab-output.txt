@@ -1,0 +1,6 @@
+Errors encountered while processing topology.yml
+IncorrectValue in links: Interface data links[3].interfaces[2] refers to an unknown node r4
+... See also: https://netlab.tools/links/#link-formats
+IncorrectValue in links: Interface links[3].interfaces.3 refers to an unknown node r9
+IncorrectValue in links: Interface links[4].interfaces.3 refers to an unknown node r8
+Fatal error in netlab: Cannot proceed beyond this point due to errors, exiting

@@ -1,0 +1,8 @@
+name: node
+nodes:
+  r1:
+    device: nosuchdevice
+  r2:
+    device: frr
+links:
+- r1-r2

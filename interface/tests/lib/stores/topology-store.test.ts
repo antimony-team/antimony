@@ -128,15 +128,43 @@ describe('TopologyStore', () => {
 
   describe('reading', () => {
     it('reads a valid topology', () => {
-      expect(store.readTopology(definition('lab'))?.name).toBe('lab');
+      expect(
+        store.readTopology(definition('lab'), TopologyType.Containerlab)?.name,
+      ).toBe('lab');
     });
 
     it('rejects text that is not YAML', () => {
-      expect(store.readTopology('name: [')).toBeNull();
+      expect(
+        store.readTopology('name: [', TopologyType.Containerlab),
+      ).toBeNull();
     });
 
     it('rejects a topology the schema does not accept', () => {
-      expect(store.readTopology('name: lab\n')).toBeNull();
+      expect(
+        store.readTopology('name: lab\n', TopologyType.Containerlab),
+      ).toBeNull();
+    });
+
+    it('reads netlab topologies in the format of netlab', () => {
+      const source = store.readTopology(
+        'name: campus\nnodes: [r1]\n',
+        TopologyType.Netlab,
+      );
+
+      expect(source?.name).toBe('campus');
+      expect(
+        store.readTopology('nodes: [r1]\n', TopologyType.Netlab),
+      ).toBeNull();
+    });
+
+    it('reads a generated topology without checking it against the schema', () => {
+      const generated = 'name: lab\n';
+
+      expect(
+        store.readTopology(generated, TopologyType.Containerlab),
+      ).toBeNull();
+      expect(store.readGeneratedTopology(generated)?.name).toBe('lab');
+      expect(store.readGeneratedTopology('name: [')).toBeNull();
     });
 
     it('reads annotations the schema accepts', () => {
@@ -162,6 +190,22 @@ describe('TopologyStore', () => {
   });
 
   describe('fetching', () => {
+    it('keeps topologies of both types', async () => {
+      const topologies = await fetchTopologies(
+        topologyOut('a'),
+        topologyOut('b', {
+          type: TopologyType.Netlab,
+          definition: 'name: campus\ndefaults.device: frr\n',
+        }),
+      );
+
+      expect(topologies.map(topology => topology.definition.name)).toEqual([
+        'a',
+        'campus',
+      ]);
+      expect(topologies[1].type).toBe(TopologyType.Netlab);
+    });
+
     it('reads the topologies and their bind files', async () => {
       const file = bindFile('f1', 'a', 'r1/config');
       const [topology] = await fetchTopologies(

@@ -1,0 +1,4 @@
+Errors encountered while processing topology.yml
+MissingValue in bgp: Mandatory attribute 'nodes.r1.bgp.as' is missing
+... See also: https://netlab.tools/module/bgp/#bgp-node-params
+Fatal error in netlab: Cannot proceed beyond this point due to errors, exiting

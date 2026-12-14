@@ -1,7 +1,7 @@
 import {isEqual, upperFirst} from 'lodash-es';
 import objectPath from 'object-path';
 
-import {TopologyFormat} from '@sb/lib/format/topology-format';
+import {ContainerlabFormat} from '@sb/lib/format/containerlab/containerlab-format';
 import {
   findNodeAnnotation,
   renameNodeAnnotation,
@@ -57,7 +57,7 @@ export type PropertyDefinition = {
 
 export class NodeEditor {
   public readonly clabSchema: ClabSchema;
-  private readonly format: TopologyFormat;
+  private readonly format: ContainerlabFormat;
   public readonly onEdit: Binding<TopologyDefinition> = new Binding();
   private readonly originalTopology: TopologyDefinition;
   private readonly statusMessageStore: StatusMessageStore;
@@ -72,7 +72,7 @@ export class NodeEditor {
 
   constructor(
     clabSchema: ClabSchema,
-    format: TopologyFormat,
+    format: ContainerlabFormat,
     editingNode: string,
     originalTopology: TopologyDefinition,
     originalAnnotations: TopologyAnnotations,

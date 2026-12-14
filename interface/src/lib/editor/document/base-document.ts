@@ -1,4 +1,4 @@
-import {action, IReactionDisposer, observable, reaction} from 'mobx';
+import {action, observable, reaction} from 'mobx';
 
 import {
   DocumentCapabilities,
@@ -56,7 +56,7 @@ export abstract class BaseDocument implements EditorDocument {
   // Set while a change of several files is applied, which is recorded once
   private transaction: {changed: string[]} | null = null;
 
-  private readonly disposers: IReactionDisposer[] = [];
+  protected readonly disposers: (() => void)[] = [];
   private readonly listeners = new Map<
     FileBuffer<unknown>,
     (change: FileChange) => void

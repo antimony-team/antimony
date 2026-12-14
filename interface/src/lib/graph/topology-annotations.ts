@@ -396,18 +396,18 @@ export function removeNodeAnnotations(
 }
 
 /**
- * Removes the annotations of nodes that don't exist in the definition anymore.
- * Returns the given annotations if there are none.
+ * Removes the annotations of nodes that don't exist anymore. Returns the given
+ * annotations if there are none.
  */
 export function removeOrphanedNodeAnnotations(
-  definition: TopologyDefinition,
+  nodeNames: Iterable<string>,
   annotations: TopologyAnnotations,
 ): TopologyAnnotations {
-  const nodeNames = new Set(definition.nodeNames);
+  const existingNodes = new Set(nodeNames);
 
   const orphanedNodes = (annotations.nodeAnnotations ?? [])
     .map(annotation => annotation.id)
-    .filter(nodeName => !nodeNames.has(nodeName));
+    .filter(nodeName => !existingNodes.has(nodeName));
 
   if (orphanedNodes.length === 0) return annotations;
 

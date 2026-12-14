@@ -1,0 +1,784 @@
+{
+  "_netlab_version": "26.12",
+  "addressing": {
+    "l2only": {},
+    "lan": {
+      "ipv4": "172.16.0.0/16",
+      "prefix": 24
+    },
+    "loopback": {
+      "ipv4": "10.0.0.0/24",
+      "prefix": 32
+    },
+    "mgmt": {
+      "ipv4": "192.168.121.0/24",
+      "mac": "CA-FE-00-00-00-00",
+      "prefix": 24,
+      "start": 100
+    },
+    "p2p": {
+      "ipv4": "10.1.0.0/16",
+      "prefix": 30
+    },
+    "router_id": {
+      "ipv4": "10.0.0.0/24",
+      "prefix": 32
+    },
+    "vrf_loopback": {
+      "ipv4": "10.2.0.0/24",
+      "prefix": 32
+    }
+  },
+  "groups": {
+    "netlab_no_collect": {
+      "members": [
+        "h1"
+      ]
+    },
+    "netlab_no_reload": {
+      "members": [
+        "h1"
+      ]
+    }
+  },
+  "links": [
+    {
+      "_linkname": "links[1]",
+      "interfaces": [
+        {
+          "ifindex": 1,
+          "ifname": "eth1",
+          "ipv4": "10.1.0.1/30",
+          "node": "r1"
+        },
+        {
+          "ifindex": 1,
+          "ifname": "eth1",
+          "ipv4": "10.1.0.2/30",
+          "node": "r2"
+        }
+      ],
+      "linkindex": 1,
+      "node_count": 2,
+      "prefix": {
+        "ipv4": "10.1.0.0/30"
+      },
+      "type": "p2p"
+    },
+    {
+      "_linkname": "links[2]",
+      "interfaces": [
+        {
+          "ifindex": 2,
+          "ifname": "eth2",
+          "ipv4": "10.1.0.5/30",
+          "node": "r2"
+        },
+        {
+          "ifindex": 1,
+          "ifname": "eth1",
+          "ipv4": "10.1.0.6/30",
+          "node": "r3"
+        }
+      ],
+      "linkindex": 2,
+      "node_count": 2,
+      "prefix": {
+        "ipv4": "10.1.0.4/30"
+      },
+      "type": "p2p"
+    },
+    {
+      "_linkname": "links[3]",
+      "interfaces": [
+        {
+          "ifindex": 2,
+          "ifname": "eth2",
+          "ipv4": "10.1.0.9/30",
+          "node": "r1"
+        },
+        {
+          "ifindex": 2,
+          "ifname": "eth2",
+          "ipv4": "10.1.0.10/30",
+          "node": "r3"
+        }
+      ],
+      "linkindex": 3,
+      "node_count": 2,
+      "prefix": {
+        "ipv4": "10.1.0.8/30"
+      },
+      "type": "p2p"
+    },
+    {
+      "_linkname": "links[4]",
+      "bridge": "topology_4",
+      "interfaces": [
+        {
+          "ifindex": 3,
+          "ifname": "eth3",
+          "ipv4": "172.16.0.2/24",
+          "node": "r2"
+        },
+        {
+          "ifindex": 3,
+          "ifname": "eth3",
+          "ipv4": "172.16.0.3/24",
+          "node": "r3"
+        },
+        {
+          "ifindex": 1,
+          "ifname": "eth1",
+          "ipv4": "172.16.0.4/24",
+          "node": "h1"
+        }
+      ],
+      "linkindex": 4,
+      "node_count": 3,
+      "prefix": {
+        "ipv4": "172.16.0.0/24"
+      },
+      "type": "lan"
+    },
+    {
+      "_linkname": "links[5]",
+      "bridge": "topology_5",
+      "interfaces": [
+        {
+          "ifindex": 3,
+          "ifname": "eth3",
+          "ipv4": "172.16.1.1/24",
+          "node": "r1"
+        }
+      ],
+      "linkindex": 5,
+      "node_count": 1,
+      "prefix": {
+        "ipv4": "172.16.1.0/24"
+      },
+      "role": "stub",
+      "type": "stub"
+    }
+  ],
+  "module": [
+    "routing",
+    "ospf"
+  ],
+  "name": "topology",
+  "nodes": {
+    "h1": {
+      "_node_config": {
+        "initial": ":ns",
+        "routing": ":ns"
+      },
+      "af": {
+        "ipv4": true
+      },
+      "box": "python:3.13-alpine",
+      "clab": {
+        "binds": [
+          {
+            "mode": "ro",
+            "source": "node_files/-shared-hosts",
+            "target": "/etc/hosts"
+          }
+        ],
+        "config_templates": [
+          {
+            "mode": "ns",
+            "source": "initial",
+            "target": ""
+          },
+          {
+            "mode": "ns",
+            "source": "routing",
+            "target": ""
+          },
+          {
+            "mode": "shared",
+            "source": "hosts",
+            "target": "/etc/hosts"
+          }
+        ],
+        "kind": "linux"
+      },
+      "device": "linux",
+      "hostname": "clab-topology-h1",
+      "id": 4,
+      "interfaces": [
+        {
+          "bridge": "topology_4",
+          "gateway": {
+            "ipv4": "172.16.0.2/24"
+          },
+          "ifindex": 1,
+          "ifname": "eth1",
+          "ipv4": "172.16.0.4/24",
+          "linkindex": 4,
+          "mtu": 1500,
+          "name": "h1 -> [r2,r3]",
+          "neighbors": [
+            {
+              "ifname": "eth3",
+              "ipv4": "172.16.0.2/24",
+              "node": "r2"
+            },
+            {
+              "ifname": "eth3",
+              "ipv4": "172.16.0.3/24",
+              "node": "r3"
+            }
+          ],
+          "type": "lan"
+        }
+      ],
+      "mgmt": {
+        "ifname": "eth0",
+        "ipv4": "192.168.121.104",
+        "mac": "ca:fe:00:04:00:00"
+      },
+      "module": [
+        "routing"
+      ],
+      "mtu": 1500,
+      "name": "h1",
+      "netlab_ansible_skip_module": [
+        "initial",
+        "routing"
+      ],
+      "role": "host",
+      "routing": {
+        "static": [
+          {
+            "ipv4": "172.16.0.0/16",
+            "nexthop": {
+              "idx": 0,
+              "intf": "eth1",
+              "ipv4": "172.16.0.2"
+            }
+          },
+          {
+            "ipv4": "10.0.0.0/24",
+            "nexthop": {
+              "idx": 0,
+              "intf": "eth1",
+              "ipv4": "172.16.0.2"
+            }
+          },
+          {
+            "ipv4": "10.1.0.0/16",
+            "nexthop": {
+              "idx": 0,
+              "intf": "eth1",
+              "ipv4": "172.16.0.2"
+            }
+          },
+          {
+            "ipv4": "10.2.0.0/24",
+            "nexthop": {
+              "idx": 0,
+              "intf": "eth1",
+              "ipv4": "172.16.0.2"
+            }
+          }
+        ]
+      }
+    },
+    "r1": {
+      "_node_config": {
+        "initial": "/etc/config/01-initial.sh:sh",
+        "ospf": "/etc/config/02-ospf.sh:sh"
+      },
+      "af": {
+        "ipv4": true
+      },
+      "box": "quay.io/frrouting/frr:10.7.1",
+      "clab": {
+        "binds": [
+          {
+            "source": "node_files/r1/initial",
+            "target": "/etc/config/01-initial.sh"
+          },
+          {
+            "source": "node_files/r1/ospf",
+            "target": "/etc/config/02-ospf.sh"
+          },
+          {
+            "mode": "ro",
+            "source": "node_files/-shared-hosts",
+            "target": "/etc/hosts"
+          }
+        ],
+        "config_templates": [
+          {
+            "mode": "sh",
+            "source": "initial",
+            "target": "/etc/config/01-initial.sh"
+          },
+          {
+            "mode": "sh",
+            "source": "ospf",
+            "target": "/etc/config/02-ospf.sh"
+          },
+          {
+            "mode": "shared",
+            "source": "hosts",
+            "target": "/etc/hosts"
+          }
+        ],
+        "daemons": [
+          "zebra",
+          "ospfd",
+          "ospf6d"
+        ],
+        "exec": [
+          "sleep 1"
+        ],
+        "kind": "frr"
+      },
+      "device": "frr",
+      "hostname": "clab-topology-r1",
+      "id": 1,
+      "interfaces": [
+        {
+          "ifindex": 1,
+          "ifname": "eth1",
+          "ipv4": "10.1.0.1/30",
+          "linkindex": 1,
+          "mtu": 1500,
+          "name": "r1 -> r2",
+          "neighbors": [
+            {
+              "ifname": "eth1",
+              "ipv4": "10.1.0.2/30",
+              "node": "r2"
+            }
+          ],
+          "ospf": {
+            "area": "0.0.0.0",
+            "network_type": "point-to-point",
+            "passive": false
+          },
+          "type": "p2p"
+        },
+        {
+          "ifindex": 2,
+          "ifname": "eth2",
+          "ipv4": "10.1.0.9/30",
+          "linkindex": 3,
+          "mtu": 1500,
+          "name": "r1 -> r3",
+          "neighbors": [
+            {
+              "ifname": "eth2",
+              "ipv4": "10.1.0.10/30",
+              "node": "r3"
+            }
+          ],
+          "ospf": {
+            "area": "0.0.0.0",
+            "network_type": "point-to-point",
+            "passive": false
+          },
+          "type": "p2p"
+        },
+        {
+          "bridge": "topology_5",
+          "ifindex": 3,
+          "ifname": "eth3",
+          "ipv4": "172.16.1.1/24",
+          "linkindex": 5,
+          "mtu": 1500,
+          "name": "r1 -> stub",
+          "neighbors": [],
+          "ospf": {
+            "area": "0.0.0.0",
+            "passive": true
+          },
+          "role": "stub",
+          "type": "stub"
+        }
+      ],
+      "loopback": {
+        "ifindex": 0,
+        "ifname": "lo",
+        "ipv4": "10.0.0.1/32",
+        "neighbors": [],
+        "ospf": {
+          "area": "0.0.0.0",
+          "passive": false
+        },
+        "type": "loopback",
+        "virtual_interface": true
+      },
+      "mgmt": {
+        "ifname": "eth0",
+        "ipv4": "192.168.121.101",
+        "mac": "ca:fe:00:01:00:00"
+      },
+      "module": [
+        "ospf"
+      ],
+      "mtu": 1500,
+      "name": "r1",
+      "netlab_ansible_skip_module": [
+        "initial",
+        "ospf"
+      ],
+      "ospf": {
+        "af": {
+          "ipv4": true
+        },
+        "area": "0.0.0.0",
+        "areas": [
+          {
+            "_area_int": 0,
+            "area": "0.0.0.0",
+            "kind": "regular"
+          }
+        ],
+        "router_id": "10.0.0.1"
+      },
+      "role": "router"
+    },
+    "r2": {
+      "_node_config": {
+        "initial": "/etc/config/01-initial.sh:sh",
+        "ospf": "/etc/config/02-ospf.sh:sh"
+      },
+      "af": {
+        "ipv4": true
+      },
+      "box": "quay.io/frrouting/frr:10.7.1",
+      "clab": {
+        "binds": [
+          {
+            "source": "node_files/r2/initial",
+            "target": "/etc/config/01-initial.sh"
+          },
+          {
+            "source": "node_files/r2/ospf",
+            "target": "/etc/config/02-ospf.sh"
+          },
+          {
+            "mode": "ro",
+            "source": "node_files/-shared-hosts",
+            "target": "/etc/hosts"
+          }
+        ],
+        "config_templates": [
+          {
+            "mode": "sh",
+            "source": "initial",
+            "target": "/etc/config/01-initial.sh"
+          },
+          {
+            "mode": "sh",
+            "source": "ospf",
+            "target": "/etc/config/02-ospf.sh"
+          },
+          {
+            "mode": "shared",
+            "source": "hosts",
+            "target": "/etc/hosts"
+          }
+        ],
+        "daemons": [
+          "zebra",
+          "ospfd",
+          "ospf6d"
+        ],
+        "exec": [
+          "sleep 1"
+        ],
+        "kind": "frr"
+      },
+      "device": "frr",
+      "hostname": "clab-topology-r2",
+      "id": 2,
+      "interfaces": [
+        {
+          "ifindex": 1,
+          "ifname": "eth1",
+          "ipv4": "10.1.0.2/30",
+          "linkindex": 1,
+          "mtu": 1500,
+          "name": "r2 -> r1",
+          "neighbors": [
+            {
+              "ifname": "eth1",
+              "ipv4": "10.1.0.1/30",
+              "node": "r1"
+            }
+          ],
+          "ospf": {
+            "area": "0.0.0.0",
+            "network_type": "point-to-point",
+            "passive": false
+          },
+          "type": "p2p"
+        },
+        {
+          "ifindex": 2,
+          "ifname": "eth2",
+          "ipv4": "10.1.0.5/30",
+          "linkindex": 2,
+          "mtu": 1500,
+          "name": "r2 -> r3",
+          "neighbors": [
+            {
+              "ifname": "eth1",
+              "ipv4": "10.1.0.6/30",
+              "node": "r3"
+            }
+          ],
+          "ospf": {
+            "area": "0.0.0.0",
+            "network_type": "point-to-point",
+            "passive": false
+          },
+          "type": "p2p"
+        },
+        {
+          "bridge": "topology_4",
+          "ifindex": 3,
+          "ifname": "eth3",
+          "ipv4": "172.16.0.2/24",
+          "linkindex": 4,
+          "mtu": 1500,
+          "name": "r2 -> [r3,h1]",
+          "neighbors": [
+            {
+              "ifname": "eth3",
+              "ipv4": "172.16.0.3/24",
+              "node": "r3"
+            },
+            {
+              "ifname": "eth1",
+              "ipv4": "172.16.0.4/24",
+              "node": "h1"
+            }
+          ],
+          "ospf": {
+            "area": "0.0.0.0",
+            "passive": false
+          },
+          "type": "lan"
+        }
+      ],
+      "loopback": {
+        "ifindex": 0,
+        "ifname": "lo",
+        "ipv4": "10.0.0.2/32",
+        "neighbors": [],
+        "ospf": {
+          "area": "0.0.0.0",
+          "passive": false
+        },
+        "type": "loopback",
+        "virtual_interface": true
+      },
+      "mgmt": {
+        "ifname": "eth0",
+        "ipv4": "192.168.121.102",
+        "mac": "ca:fe:00:02:00:00"
+      },
+      "module": [
+        "ospf"
+      ],
+      "mtu": 1500,
+      "name": "r2",
+      "netlab_ansible_skip_module": [
+        "initial",
+        "ospf"
+      ],
+      "ospf": {
+        "af": {
+          "ipv4": true
+        },
+        "area": "0.0.0.0",
+        "areas": [
+          {
+            "_area_int": 0,
+            "area": "0.0.0.0",
+            "kind": "regular"
+          }
+        ],
+        "router_id": "10.0.0.2"
+      },
+      "role": "router"
+    },
+    "r3": {
+      "_node_config": {
+        "initial": "/etc/config/01-initial.sh:sh",
+        "ospf": "/etc/config/02-ospf.sh:sh"
+      },
+      "af": {
+        "ipv4": true
+      },
+      "box": "quay.io/frrouting/frr:10.7.1",
+      "clab": {
+        "binds": [
+          {
+            "source": "node_files/r3/initial",
+            "target": "/etc/config/01-initial.sh"
+          },
+          {
+            "source": "node_files/r3/ospf",
+            "target": "/etc/config/02-ospf.sh"
+          },
+          {
+            "mode": "ro",
+            "source": "node_files/-shared-hosts",
+            "target": "/etc/hosts"
+          }
+        ],
+        "config_templates": [
+          {
+            "mode": "sh",
+            "source": "initial",
+            "target": "/etc/config/01-initial.sh"
+          },
+          {
+            "mode": "sh",
+            "source": "ospf",
+            "target": "/etc/config/02-ospf.sh"
+          },
+          {
+            "mode": "shared",
+            "source": "hosts",
+            "target": "/etc/hosts"
+          }
+        ],
+        "daemons": [
+          "zebra",
+          "ospfd",
+          "ospf6d"
+        ],
+        "exec": [
+          "sleep 1"
+        ],
+        "kind": "frr"
+      },
+      "device": "frr",
+      "hostname": "clab-topology-r3",
+      "id": 3,
+      "interfaces": [
+        {
+          "ifindex": 1,
+          "ifname": "eth1",
+          "ipv4": "10.1.0.6/30",
+          "linkindex": 2,
+          "mtu": 1500,
+          "name": "r3 -> r2",
+          "neighbors": [
+            {
+              "ifname": "eth2",
+              "ipv4": "10.1.0.5/30",
+              "node": "r2"
+            }
+          ],
+          "ospf": {
+            "area": "0.0.0.0",
+            "network_type": "point-to-point",
+            "passive": false
+          },
+          "type": "p2p"
+        },
+        {
+          "ifindex": 2,
+          "ifname": "eth2",
+          "ipv4": "10.1.0.10/30",
+          "linkindex": 3,
+          "mtu": 1500,
+          "name": "r3 -> r1",
+          "neighbors": [
+            {
+              "ifname": "eth2",
+              "ipv4": "10.1.0.9/30",
+              "node": "r1"
+            }
+          ],
+          "ospf": {
+            "area": "0.0.0.0",
+            "network_type": "point-to-point",
+            "passive": false
+          },
+          "type": "p2p"
+        },
+        {
+          "bridge": "topology_4",
+          "ifindex": 3,
+          "ifname": "eth3",
+          "ipv4": "172.16.0.3/24",
+          "linkindex": 4,
+          "mtu": 1500,
+          "name": "r3 -> [r2,h1]",
+          "neighbors": [
+            {
+              "ifname": "eth3",
+              "ipv4": "172.16.0.2/24",
+              "node": "r2"
+            },
+            {
+              "ifname": "eth1",
+              "ipv4": "172.16.0.4/24",
+              "node": "h1"
+            }
+          ],
+          "ospf": {
+            "area": "0.0.0.0",
+            "passive": false
+          },
+          "type": "lan"
+        }
+      ],
+      "loopback": {
+        "ifindex": 0,
+        "ifname": "lo",
+        "ipv4": "10.0.0.3/32",
+        "neighbors": [],
+        "ospf": {
+          "area": "0.0.0.0",
+          "passive": false
+        },
+        "type": "loopback",
+        "virtual_interface": true
+      },
+      "mgmt": {
+        "ifname": "eth0",
+        "ipv4": "192.168.121.103",
+        "mac": "ca:fe:00:03:00:00"
+      },
+      "module": [
+        "ospf"
+      ],
+      "mtu": 1500,
+      "name": "r3",
+      "netlab_ansible_skip_module": [
+        "initial",
+        "ospf"
+      ],
+      "ospf": {
+        "af": {
+          "ipv4": true
+        },
+        "area": "0.0.0.0",
+        "areas": [
+          {
+            "_area_int": 0,
+            "area": "0.0.0.0",
+            "kind": "regular"
+          }
+        ],
+        "router_id": "10.0.0.3"
+      },
+      "role": "router"
+    }
+  },
+  "ospf": {
+    "area": "0.0.0.0"
+  },
+  "provider": "clab"
+}

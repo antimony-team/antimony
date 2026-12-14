@@ -1,0 +1,7 @@
+Errors encountered while processing topology.yml
+IncorrectType in bgp: attribute 'nodes.r2.bgp.as' must be a 4-octet AS number, found list
+... FYI: a 4-octet AS number is an integer between 1 and 4294967295,
+... optionally written as asdot string N.N where N <= 65535
+... use 'netlab show attributes --module bgp node' to display valid attributes
+... See also: https://netlab.tools/module/bgp/#bgp-node-params
+Fatal error in netlab: Cannot proceed beyond this point due to errors, exiting

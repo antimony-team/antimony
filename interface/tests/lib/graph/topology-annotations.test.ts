@@ -144,7 +144,7 @@ describe('node annotations', () => {
   it('removes the annotations of nodes that are not in the definition', () => {
     const def = definition('name: lab\ntopology:\n  nodes:\n    b: {}\n');
     expect(
-      removeOrphanedNodeAnnotations(def, annotations).nodeAnnotations,
+      removeOrphanedNodeAnnotations(def.nodeNames, annotations).nodeAnnotations,
     ).toEqual([{id: 'b', groupId: 'g'}]);
   });
 
@@ -152,7 +152,9 @@ describe('node annotations', () => {
     const def = definition(
       'name: lab\ntopology:\n  nodes:\n    a: {}\n    b: {}\n',
     );
-    expect(removeOrphanedNodeAnnotations(def, annotations)).toBe(annotations);
+    expect(removeOrphanedNodeAnnotations(def.nodeNames, annotations)).toBe(
+      annotations,
+    );
   });
 });
 

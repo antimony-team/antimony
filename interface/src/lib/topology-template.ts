@@ -1,16 +1,24 @@
 import YAML from 'yaml';
 
 import {serializeAnnotations} from '@sb/lib/format/annotations-format';
-import {NodeAnnotation, TopologyIn} from '@sb/types/domain/topology';
+import {
+  NodeAnnotation,
+  TopologyIn,
+  TopologyType,
+} from '@sb/types/domain/topology';
 
 /**
  * Returns the definition and annotations of a new topology. Like the containerlab
  * quickstart example, it connects two SR Linux nodes, so a new topology already
- * shows something in the graph and can be deployed right away.
+ * shows something in the graph and can be deployed right away. A netlab
+ * topology connects two FRR routers, netlab's default device.
  */
 export function createTopologyTemplate(
   name: string,
+  type: TopologyType = TopologyType.Containerlab,
 ): Pick<TopologyIn, 'definition' | 'annotations'> {
+  if (type === TopologyType.Netlab) return createNetlabTemplate(name);
+
   const definition = {
     name,
     topology: {
@@ -33,6 +41,33 @@ export function createTopologyTemplate(
     definition: YAML.stringify(definition),
     annotations: serializeAnnotations(annotations),
   };
+}
+
+function createNetlabTemplate(
+  name: string,
+): Pick<TopologyIn, 'definition' | 'annotations'> {
+  // netlab's short forms aren't what the YAML library writes, e.g. nodes without a value
+  const definition = [
+    YAML.stringify({name}).trimEnd(),
+    'defaults.device: frr',
+    '',
+    'nodes:',
+    '  r1:',
+    '  r2:',
+    '',
+    'links:',
+    '- r1-r2',
+    '',
+  ].join('\n');
+
+  const annotations = {
+    nodeAnnotations: [
+      routerAnnotation('r1', -100, 0),
+      routerAnnotation('r2', 100, -160),
+    ],
+  };
+
+  return {definition, annotations: serializeAnnotations(annotations)};
 }
 
 function srlinuxNode() {

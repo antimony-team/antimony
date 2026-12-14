@@ -1,0 +1,4 @@
+IncorrectValue in nodes: Node is missing a "name" attribute: {'device': 'frr'}
+... See also: nodes/#topo-nodes
+IncorrectType in nodes: Nodes in a list of nodes must be specified as names or dictionaries, found 42
+Fatal error in netlab: Cannot proceed beyond this point due to errors, exiting

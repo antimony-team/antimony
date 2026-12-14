@@ -1,0 +1,10 @@
+Errors encountered while processing topology.yml
+IncorrectAttr in topology: Invalid topology attribute 'foo' found in topology
+... See also: https://netlab.tools/topology-reference/#topology-reference-top-elements
+IncorrectType in bgp: attribute 'bgp.as' must be a 4-octet AS number with each part of as.dot string being an integer, found str
+... use 'netlab show attributes --module bgp' to display valid attributes
+... See also: https://netlab.tools/module/bgp/#bgp-global-parameters
+IncorrectType in bgp: attribute 'nodes.r1.bgp.as' must be a 4-octet AS number with each part of as.dot string being an integer, found str
+... use 'netlab show attributes --module bgp node' to display valid attributes
+... See also: https://netlab.tools/module/bgp/#bgp-node-params
+Fatal error in netlab: Cannot proceed beyond this point due to errors, exiting

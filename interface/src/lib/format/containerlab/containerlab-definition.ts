@@ -25,6 +25,7 @@ import {
   AddedNode,
   LinkEndpoint,
   TopologyDefinition,
+  TopologySource,
 } from '@sb/types/domain/topology-definition';
 import {YAMLDocument} from '@sb/types/types';
 
@@ -113,7 +114,7 @@ export class ContainerlabDefinition implements TopologyDefinition, NodeWriter {
     );
   }
 
-  public equals(other: TopologyDefinition): boolean {
+  public equals(other: TopologySource): boolean {
     return other instanceof ContainerlabDefinition
       ? this.serialize() === other.serialize()
       : this.toString() === other.toString();

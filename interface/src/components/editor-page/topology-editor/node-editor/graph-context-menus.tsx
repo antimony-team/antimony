@@ -117,6 +117,39 @@ export function nodeMenu(options: NodeMenuOptions): MenuItem[] {
   ];
 }
 
+interface GeneratedNodeMenuOptions {
+  // Whether the node can be linked to others, the ones netlab adds itself can't
+  canConnect: boolean;
+
+  onEdit: () => void;
+  onConnect: () => void;
+  onCopyName: () => void;
+}
+
+// The menu of a node of a generated graph, which can't be renamed or removed
+export function generatedNodeMenu(
+  options: GeneratedNodeMenuOptions,
+): MenuItem[] {
+  return [
+    {label: 'Edit node…', icon: icon('edit_square'), command: options.onEdit},
+    ...(options.canConnect
+      ? [
+          {
+            label: 'Connect',
+            icon: 'pi pi-arrow-right-arrow-left',
+            command: options.onConnect,
+          },
+        ]
+      : []),
+    SEPARATOR,
+    {
+      label: 'Copy name',
+      icon: icon('content_copy'),
+      command: options.onCopyName,
+    },
+  ];
+}
+
 interface LinkMenuOptions {
   // The endpoints of the link, e.g. srl1:e1-1
   endpoints: [string, string];
@@ -191,6 +224,7 @@ export function arrangeItems(options: ArrangeOptions): MenuItem[] {
 }
 
 interface SelectionMenuOptions extends ClipboardOptions, ArrangeOptions {
+  // How many of the elements Delete removes, the menu has no Delete without any
   count: number;
   canGroup: boolean;
   canReorder: boolean;
@@ -212,20 +246,27 @@ export function selectionMenu(options: SelectionMenuOptions): MenuItem[] {
     ),
     ...clipboardItems(options),
     ...(options.canReorder ? [SEPARATOR, ...arrangeItems(options)] : []),
-    SEPARATOR,
-    withKeybind(
-      {
-        label: `Delete ${options.count} items`,
-        icon: 'pi pi-trash',
-        className: 'sb-menuitem-danger',
-        command: options.onDelete,
-      },
-      GraphAction.Delete,
-    ),
+    ...(options.count > 0
+      ? [
+          SEPARATOR,
+          withKeybind(
+            {
+              label: `Delete ${options.count} ${options.count === 1 ? 'item' : 'items'}`,
+              icon: 'pi pi-trash',
+              className: 'sb-menuitem-danger',
+              command: options.onDelete,
+            },
+            GraphAction.Delete,
+          ),
+        ]
+      : []),
   ];
 }
 
 interface GroupMenuOptions extends ClipboardOptions, ArrangeOptions {
+  // Whether deleting the group deletes its nodes too, the ones of a generated graph stay
+  canDeleteNodes: boolean;
+
   onRename: () => void;
   onSelectMembers: () => void;
   onUngroup: () => void;
@@ -252,7 +293,7 @@ export function groupMenu(options: GroupMenuOptions): MenuItem[] {
       GraphAction.Ungroup,
     ),
     {
-      label: 'Delete group and nodes',
+      label: options.canDeleteNodes ? 'Delete group and nodes' : 'Delete group',
       icon: 'pi pi-trash',
       className: 'sb-menuitem-danger',
       command: options.onDelete,
@@ -321,6 +362,11 @@ export function textMenu(options: TextMenuOptions): MenuItem[] {
 interface GraphMenuOptions {
   canPaste: boolean;
 
+  canAddNodes: boolean;
+
+  // Whether all nodes and links can be removed, the ones of a generated graph can't
+  canClear: boolean;
+
   onAddNode: () => void;
   onAddAnnotation: (kind: DrawKind) => void;
   onPaste: () => void;
@@ -331,8 +377,16 @@ interface GraphMenuOptions {
 
 export function graphMenu(options: GraphMenuOptions): MenuItem[] {
   return [
-    {label: 'Add node here', icon: 'pi pi-plus', command: options.onAddNode},
-    SEPARATOR,
+    ...(options.canAddNodes
+      ? [
+          {
+            label: 'Add node here',
+            icon: 'pi pi-plus',
+            command: options.onAddNode,
+          },
+          SEPARATOR,
+        ]
+      : []),
     {
       label: 'Add rectangle',
       icon: icon('rectangle'),
@@ -378,12 +432,16 @@ export function graphMenu(options: GraphMenuOptions): MenuItem[] {
       GraphAction.SelectAll,
     ),
     {label: 'Fit graph', icon: icon('fit_screen'), command: options.onFit},
-    SEPARATOR,
-    {
-      label: 'Clear graph',
-      icon: 'pi pi-trash',
-      className: 'sb-menuitem-danger',
-      command: options.onClear,
-    },
+    ...(options.canClear
+      ? [
+          SEPARATOR,
+          {
+            label: 'Clear graph',
+            icon: 'pi pi-trash',
+            className: 'sb-menuitem-danger',
+            command: options.onClear,
+          },
+        ]
+      : []),
   ];
 }

@@ -1,0 +1,9 @@
+name: group
+defaults.device: frr
+groups:
+  g1:
+    members: [r1, r9]
+    device: nosuch
+  g2:
+    foo: 1
+nodes: [r1, r2]

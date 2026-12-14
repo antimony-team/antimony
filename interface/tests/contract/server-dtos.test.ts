@@ -17,7 +17,12 @@ import {
   ServerConfig,
   SSHConfig,
 } from '@sb/types/domain/server-config';
-import {BindFile, BindFileIn, TopologyOut} from '@sb/types/domain/topology';
+import {
+  BindFile,
+  BindFileIn,
+  NetlabGenerateOut,
+  TopologyOut,
+} from '@sb/types/domain/topology';
 import {AuthConfig, User} from '@sb/types/domain/user';
 import {ErrorCodes} from '@sb/types/error-codes';
 
@@ -96,6 +101,12 @@ const TYPES: Record<string, string[]> = {
     bindFiles: true,
     lastDeployFailed: true,
     policyFindings: true,
+  }),
+  'topology.NetlabGenerateOut': keys<NetlabGenerateOut>({
+    originalDefinition: true,
+    generatedClabTopology: true,
+    generatedNetlabTopology: true,
+    generatedAt: true,
   }),
   'transport.BindFileOut': keys<BindFile>({
     id: true,

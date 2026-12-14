@@ -1,8 +1,11 @@
 import {
   GeoCoordinates,
+  GraphTopology,
   NodeAnnotation,
   NodeLabels,
+  Topology,
   TopologyAnnotations,
+  TopologyType,
 } from '@sb/types/domain/topology';
 import {
   TopologyDefinition,
@@ -71,6 +74,20 @@ export function convertLatLngToXY(
   const y = (DEFAULT_AVERAGE_LAT - lat) * (CANVAS_HEIGHT / LATITUDE_RANGE);
   const x = (lng - DEFAULT_AVERAGE_LNG) * (CANVAS_WIDTH / LONGITUDE_RANGE);
   return {x: Number(x.toFixed(2)), y: Number(y.toFixed(2))};
+}
+
+/**
+ * The graph of a topology whose file is its nodes and links, null if the graph
+ * is generated from the file, like netlab's.
+ */
+export function ownGraph(topology: Topology): GraphTopology | null {
+  if (topology.type === TopologyType.Netlab) return null;
+
+  return {
+    // The files of containerlab topologies are read as definitions
+    definition: topology.definition as TopologyDefinition,
+    annotations: topology.annotations,
+  };
 }
 
 /**

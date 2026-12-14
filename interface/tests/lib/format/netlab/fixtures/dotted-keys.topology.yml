@@ -1,0 +1,7 @@
+name: dotted
+defaults.device: frr
+nodes.r1.bgp.as: 65000
+nodes.r1.ospf.area: 0.0.0.0
+nodes.r2: {}
+module: [bgp, ospf]
+nodes.r2.bgp.as: [1]
