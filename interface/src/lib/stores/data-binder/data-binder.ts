@@ -9,7 +9,7 @@ import {
   AuthMethod,
   EMPTY_AUTH_USER,
 } from '@sb/types/domain/user';
-import {Result} from '@sb/types/result';
+import {ErrorResult, Result} from '@sb/types/result';
 import {ConnectionState, UserCredentials} from '@sb/types/types';
 
 type AuthResponse = {
@@ -379,12 +379,19 @@ export class DataBinder {
       return Result.createErr({code: -1, message: 'Unauthorized request.'});
     }
 
-    let responseBody = {payload: {} as T};
+    const text = await response.text();
+    let responseBody: DataResponse<T> | ErrorResult;
 
     try {
-      responseBody = await response.json();
+      // A request that succeeded may have no answer
+      responseBody =
+        text || !response.ok ? JSON.parse(text) : {payload: {} as T};
     } catch {
-      /* empty */
+      // The answer isn't the API's, e.g. the plain 404 for a route the server doesn't have
+      responseBody = {
+        code: -1,
+        message: `Unexpected response from the server (${response.status})`,
+      };
     }
 
     runInAction(() => (this.hasAPIError = false));

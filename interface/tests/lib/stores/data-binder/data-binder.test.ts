@@ -394,6 +394,33 @@ describe('DataBinder', () => {
       expect(result.isOk() && result.data.payload).toEqual({});
     });
 
+    it('returns an error for an answer that is not from the API', async () => {
+      const binder = await createBinder(true);
+      routes.set(
+        'DELETE /api/labs/a',
+        () => new Response('404 page not found', {status: 404}),
+      );
+      routes.set(
+        'GET /api/labs',
+        () => new Response('<!doctype html>', {status: 200}),
+      );
+
+      const deleted = await binder.delete('/labs/a');
+      expect(deleted.isErr() && deleted.error).toEqual({
+        code: -1,
+        message: 'Unexpected response from the server (404)',
+      });
+      expect((await binder.get('/labs')).isErr()).toBe(true);
+    });
+
+    it('returns an error for a failed request without a body', async () => {
+      const binder = await createBinder(true);
+      routes.set('DELETE /api/labs/a', () => json(404));
+
+      const result = await binder.delete('/labs/a');
+      expect(result.isErr()).toBe(true);
+    });
+
     it('returns a server error for server side failures', async () => {
       const binder = await createBinder(true);
       routes.set('GET /api/labs', () => json(500, {payload: []}));
