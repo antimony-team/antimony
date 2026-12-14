@@ -236,6 +236,20 @@ func TestGenerateNetlabOutput_NetlabFailingKeepsTheLastOutput(t *testing.T) {
 	assert.Equal(t, &generated, getNetlabOutput(t, h, topologyId))
 }
 
+func TestGenerateNetlabOutput_NetlabFailingWritesItsPlainOutput(t *testing.T) {
+	h := NewHarness(t, WithNetlab())
+	requireNetlab(t)
+	topologyId := createNetlabTopology(t, h, "name: lan\ndefaults.device: linux\nnodes: [a]\nlinks: [a-z]\n")
+
+	// Like Playwright sets it for the server of the interface's e2e tests
+	t.Setenv("FORCE_COLOR", "1")
+
+	errorResponse := generateNetlabOutput(h, topologyId, h.Seed.Admin.Token).
+		RequireError(http.StatusBadRequest, netlabCreateFailedErrorCode)
+	assert.Contains(t, errorResponse.Message, "Errors encountered while processing",
+		"netlab's output must be in the plain format the interface reads, not the one for terminals")
+}
+
 func TestGenerateNetlabOutput_UsesTheFilesOfTheTopology(t *testing.T) {
 	h := NewHarness(t, WithNetlab())
 	requireNetlab(t)

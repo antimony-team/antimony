@@ -232,7 +232,10 @@ func StripInput(netlabJson []byte) (json.RawMessage, error) {
 func runNetlabCmd(ctx context.Context, dir string, onLog deployment.LogFunc, args ...string) error {
 	cmd := exec.CommandContext(ctx, "netlab", args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "NO_COLOR=1")
+	// netlab writes its messages with rich, which has a format of its own for terminals, wrapped at their width. Its
+	// output goes to a pipe, but FORCE_COLOR in the server's environment would make rich write for a terminal anyway,
+	// and the interface reads netlab's errors from the plain format.
+	cmd.Env = append(os.Environ(), "NO_COLOR=1", "TTY_COMPATIBLE=0")
 
 	output := &utils.LineWriter{OnLine: onLog.Log}
 	cmd.Stdout = output
