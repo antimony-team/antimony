@@ -14,6 +14,7 @@ import {
 import {Tooltip} from 'primereact/tooltip';
 
 import SBEmptyState from '@sb/components/common/sb-empty-state/sb-empty-state';
+import DocumentIcon from '@sb/components/editor-page/document-icon/document-icon';
 import {TopologyEditDialogState} from '@sb/components/editor-page/topology-edit-dialog/topology-edit-dialog';
 import SyncOverlay from '@sb/components/editor-page/topology-editor/git-sync-overlay/sync-overlay';
 import NodeEditor from '@sb/components/editor-page/topology-editor/node-editor/node-editor';
@@ -305,12 +306,7 @@ const TopologyEditor = observer((props: TopologyEditorProps) => {
               </li>
               <li>
                 <div className="sb-topology-editor-toolbar-title">
-                  <span
-                    className="material-symbols-outlined"
-                    aria-hidden="true"
-                  >
-                    {document.icon}
-                  </span>
+                  <DocumentIcon document={document} />
                   {`${document.title}${hasPendingEdits ? '*' : ''}`}
                 </div>
               </li>

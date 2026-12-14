@@ -103,6 +103,7 @@ const DashboardPage = observer(() => {
       topologies.set(lab.topologyId, {
         id: lab.topologyId,
         name: lab.topologyName,
+        type: lab.topologyType,
         collectionId: lab.collectionId,
       });
     });
@@ -196,7 +197,7 @@ const DashboardPage = observer(() => {
           <LabGrid
             collectionFilter={collectionFilter}
             topologyFilter={topologyFilter}
-            topologyName={topologies.find(t => t.id === topologyFilter)?.name}
+            topology={topologies.find(t => t.id === topologyFilter)}
             labCounts={labCounts}
             labEditDialogState={labEditDialogState}
             onDestroyLab={onDestroyLab}

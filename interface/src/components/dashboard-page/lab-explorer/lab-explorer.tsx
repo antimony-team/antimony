@@ -7,14 +7,17 @@ import {IconField} from 'primereact/iconfield';
 import {InputIcon} from 'primereact/inputicon';
 import {InputText} from 'primereact/inputtext';
 
+import TopologyIcon from '@sb/components/common/topology-icon/topology-icon';
 import {useCollectionStore, useLabStore} from '@sb/lib/stores/root-store';
 import {If} from '@sb/types/control';
+import {TopologyType} from '@sb/types/domain/topology';
 
 import './lab-explorer.sass';
 
 export interface LabExplorerTopology {
   id: string;
   name: string;
+  type: TopologyType;
   collectionId: string;
 }
 
@@ -206,9 +209,7 @@ const LabExplorer = (props: LabExplorerProps) => {
               onItemKeyDown(e, () => toggleTopologyFilter(topology.id))
             }
           >
-            <span className="material-symbols-outlined" aria-hidden="true">
-              network_node
-            </span>
+            <TopologyIcon type={topology.type} />
             <span className="sb-lab-explorer-item-label">{topology.name}</span>
             {itemCount(topology.id)}
           </a>

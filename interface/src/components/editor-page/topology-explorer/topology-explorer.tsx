@@ -26,6 +26,7 @@ import SBConfirm, {
 import SBContextMenu, {
   SBContextMenuRef,
 } from '@sb/components/common/sb-context-menu/sb-context-menu';
+import TopologyIcon from '@sb/components/common/topology-icon/topology-icon';
 import {ArchiveUploadDialogState} from '@sb/components/editor-page/archive-upload-dialog/archive-upload-dialog';
 import {BindFileEditDialogState} from '@sb/components/editor-page/bind-file-edit-dialog/bind-file-edit-dialog';
 import {BindFileDirectoryEditDialogState} from '@sb/components/editor-page/bind-file-edit-directory-dialog/bind-file-directory-edit-dialog';
@@ -108,6 +109,7 @@ const TopologyExplorer = observer((props: TopologyBrowserProps) => {
       topologyTree.push({
         key: collection.id,
         label: collection.name,
+        keywords: '',
         className: 'sb-explorer-collection-node',
         icon: <span className="material-symbols-outlined">inventory_2</span>,
         selectable: true,
@@ -117,8 +119,9 @@ const TopologyExplorer = observer((props: TopologyBrowserProps) => {
         children: topologiesByCollection.get(collection.id)?.map(topology => ({
           key: topology.id,
           label: topology.definition.name,
+          keywords: topology.type,
           className: 'sb-explorer-topology-node',
-          icon: <span className="material-symbols-outlined">network_node</span>,
+          icon: <TopologyIcon type={topology.type} />,
           // Set topology as leaf if it doesn't have any bind files
           leaf: topology.bindFiles.length === 0,
           selectable: true,
@@ -147,6 +150,7 @@ const TopologyExplorer = observer((props: TopologyBrowserProps) => {
             child = {
               key: bindFile.id,
               label: part,
+              keywords: '',
               className: 'sb-explorer-bindfile-node',
               icon: (
                 <span className="material-symbols-outlined">description</span>
@@ -160,6 +164,7 @@ const TopologyExplorer = observer((props: TopologyBrowserProps) => {
             child = {
               key: `${topology.id}-${partParts.slice(0, i + 1).join('/')}`,
               label: part,
+              keywords: '',
               className: 'sb-explorer-bindfile-directory-node',
               icon: <span className="material-symbols-outlined">folder</span>,
               droppable: true,
@@ -1150,6 +1155,7 @@ const TopologyExplorer = observer((props: TopologyBrowserProps) => {
       <Tooltip target=".tree-node" />
       <Tree
         filter
+        filterBy="label,keywords"
         filterMode="lenient"
         filterPlaceholder="Search topologies"
         ariaLabel="Topologies"

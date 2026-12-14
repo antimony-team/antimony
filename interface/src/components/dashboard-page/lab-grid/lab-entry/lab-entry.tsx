@@ -5,6 +5,7 @@ import {observer} from 'mobx-react-lite';
 
 import {Button} from 'primereact/button';
 
+import TopologyIcon from '@sb/components/common/topology-icon/topology-icon';
 import LabEntryPreview from '@sb/components/dashboard-page/lab-grid/lab-entry/lab-entry-preview/lab-entry-preview';
 import {
   useAuthUser,
@@ -162,7 +163,7 @@ const LabEntry = observer((props: LabEntryProps) => {
           <div>
             <Choose>
               <When condition={topologyName}>
-                <span className="material-symbols-outlined">network_node</span>
+                <TopologyIcon type={props.lab.topologyType} />
                 <span>{topologyName}</span>
               </When>
               <Otherwise>

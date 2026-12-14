@@ -103,7 +103,24 @@ test('state chips hide the labs of a state', async ({page, createLab}) => {
   await expect(dashboard.card(running.name)).toBeVisible();
 });
 
-test('filtering out every lab offers to show all states again', async ({
+test('type chips hide the labs of a type', async ({page, createLab}) => {
+  const netlab = await createLab({type: 'netlab'});
+  const containerlab = await createLab({
+    collection: netlab.topology.collection,
+  });
+  const dashboard = new DashboardPage(page);
+  await dashboard.goto();
+  await dashboard.explorerItem(netlab.topology.collection.name).click();
+
+  await dashboard.typeChip('netlab').click();
+  await expect(dashboard.card(netlab.name)).toBeHidden();
+  await expect(dashboard.card(containerlab.name)).toBeVisible();
+
+  await dashboard.typeChip('netlab').click();
+  await expect(dashboard.card(netlab.name)).toBeVisible();
+});
+
+test('filtering out every lab offers to clear the filters', async ({
   page,
   createLab,
 }) => {
@@ -115,7 +132,7 @@ test('filtering out every lab offers to show all states again', async ({
   await dashboard.stateChip('Scheduled').click();
   await expect(page.getByText('All labs are filtered out')).toBeVisible();
 
-  await page.getByRole('button', {name: 'Show all states'}).click();
+  await page.getByRole('button', {name: 'Clear filters'}).click();
   await expect(dashboard.card(lab.name)).toBeVisible();
 });
 
@@ -210,6 +227,20 @@ test('the search shows only matching labs', async ({page, createLab}) => {
   await expect(dashboard.search).toHaveValue('');
   await expect(dashboard.card(match.name)).toBeVisible();
   await expect(dashboard.card(other.name)).toBeVisible();
+});
+
+test('the search finds labs by their type', async ({page, createLab}) => {
+  const netlab = await createLab({type: 'netlab'});
+  const containerlab = await createLab({
+    collection: netlab.topology.collection,
+  });
+  const dashboard = new DashboardPage(page);
+  await dashboard.goto();
+
+  await dashboard.search.fill('netlab');
+
+  await expect(dashboard.card(netlab.name)).toBeVisible();
+  await expect(dashboard.card(containerlab.name)).toBeHidden();
 });
 
 test('typing anywhere on the dashboard searches', async ({page, createLab}) => {

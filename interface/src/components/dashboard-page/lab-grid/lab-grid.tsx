@@ -12,20 +12,29 @@ import SBContextMenu, {
   SBContextMenuRef,
 } from '@sb/components/common/sb-context-menu/sb-context-menu';
 import SBEmptyState from '@sb/components/common/sb-empty-state/sb-empty-state';
+import TopologyIcon from '@sb/components/common/topology-icon/topology-icon';
+import {LabExplorerTopology} from '@sb/components/dashboard-page/lab-explorer/lab-explorer';
 import LabEntry from '@sb/components/dashboard-page/lab-grid/lab-entry/lab-entry';
-import {useCollectionStore, useLabStore} from '@sb/lib/stores/root-store';
+import {
+  useCollectionStore,
+  useLabStore,
+  useServerConfig,
+} from '@sb/lib/stores/root-store';
 import {DialogAction, DialogState} from '@sb/lib/utils/hooks';
 import {oneOf, setOf, usePersistentState} from '@sb/lib/utils/persistent-state';
 import {matchesSearch} from '@sb/lib/utils/utils';
 import {Choose, If, Otherwise, When} from '@sb/types/control';
 import {InstanceState, InstanceStates, Lab} from '@sb/types/domain/lab';
+import {TopologyIconMap, TopologyType} from '@sb/types/domain/topology';
 
 import './lab-grid.sass';
 
 interface LabGridProps {
   collectionFilter: string | null;
   topologyFilter: string | null;
-  topologyName?: string;
+
+  // The topology of the topology filter
+  topology?: LabExplorerTopology;
 
   // By collection ID and by topology ID
   labCounts: Record<string, number>;
@@ -39,6 +48,7 @@ interface LabGridProps {
 const LabGrid = (props: LabGridProps) => {
   const labStore = useLabStore();
   const collectionStore = useCollectionStore();
+  const serverConfig = useServerConfig();
 
   // In the selected collection, or in any collection when all labs are shown
   const canCreateLab = props.collectionFilter
@@ -49,6 +59,8 @@ const LabGrid = (props: LabGridProps) => {
   const [, setSearchParams] = useSearchParams();
 
   const [stateFilter, setStateFilter] = useState<Set<InstanceState>>(new Set());
+  const [typeFilter, setTypeFilter] = useState<Set<TopologyType>>(new Set());
+  const isFiltered = stateFilter.size > 0 || typeFilter.size > 0;
 
   const [collapsed, setCollapsed] = usePersistentState<Set<string>>(
     'lab-grid-collapsed-groups',
@@ -71,6 +83,7 @@ const LabGrid = (props: LabGridProps) => {
           (props.topologyFilter === null ||
             lab.topologyId === props.topologyFilter) &&
           !stateFilter.has(lab.state) &&
+          !typeFilter.has(lab.topologyType) &&
           matchesLabSearch(lab, labStore.searchQuery),
       )
       .sort(
@@ -85,6 +98,7 @@ const LabGrid = (props: LabGridProps) => {
     props.collectionFilter,
     props.topologyFilter,
     stateFilter,
+    typeFilter,
   ]);
 
   function toggleStateFilter(state: InstanceState) {
@@ -95,6 +109,21 @@ const LabGrid = (props: LabGridProps) => {
     }
 
     setStateFilter(new Set(stateFilter));
+  }
+
+  function toggleTypeFilter(type: TopologyType) {
+    if (typeFilter.has(type)) {
+      typeFilter.delete(type);
+    } else {
+      typeFilter.add(type);
+    }
+
+    setTypeFilter(new Set(typeFilter));
+  }
+
+  function clearFilters() {
+    setStateFilter(new Set());
+    setTypeFilter(new Set());
   }
 
   function toggleGroup(label: string) {
@@ -251,13 +280,9 @@ const LabGrid = (props: LabGridProps) => {
     <SBEmptyState
       icon="pi pi-filter"
       title="All labs are filtered out"
-      text="The state filters above hide every lab in this view."
+      text="The filters above hide every lab in this view."
     >
-      <Button
-        outlined
-        label="Show all states"
-        onClick={() => setStateFilter(new Set())}
-      />
+      <Button outlined label="Clear filters" onClick={clearFilters} />
     </SBEmptyState>
   );
 
@@ -279,14 +304,21 @@ const LabGrid = (props: LabGridProps) => {
     <>
       <div className="sb-lab-grid-header">
         <div className="sb-lab-grid-header-label flex-grow-1 flex-shrink-0">
-          <If condition={props.topologyFilter || props.collectionFilter}>
-            <span className="material-symbols-outlined" aria-hidden="true">
-              {props.topologyFilter ? 'network_node' : 'inventory_2'}
-            </span>
-          </If>
+          <Choose>
+            <When condition={props.topologyFilter}>
+              <TopologyIcon
+                type={props.topology?.type ?? TopologyType.Containerlab}
+              />
+            </When>
+            <When condition={props.collectionFilter}>
+              <span className="material-symbols-outlined" aria-hidden="true">
+                inventory_2
+              </span>
+            </When>
+          </Choose>
           <span className="sb-lab-grid-header-title">
             {props.topologyFilter
-              ? props.topologyName
+              ? props.topology?.name
               : props.collectionFilter
                 ? collectionStore.lookup.get(props.collectionFilter)!.name
                 : 'All labs'}
@@ -299,35 +331,46 @@ const LabGrid = (props: LabGridProps) => {
                 : labStore.data.length}
           </span>
         </div>
-        <div
-          className="sb-lab-grid-filter-chips"
-          role="group"
-          aria-label="Filter by state"
-        >
-          {InstanceStates.map((state, i) => (
-            <div
-              key={i}
-              className={classNames('sb-lab-grid-filter-chip', {
-                selected: !stateFilter.has(state),
-              })}
-              role="checkbox"
-              tabIndex={0}
-              aria-checked={!stateFilter.has(state)}
-              onClick={() => toggleStateFilter(state)}
-              onKeyDown={e => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  toggleStateFilter(state);
-                }
-              }}
-            >
-              <span
+        <div className="sb-lab-grid-filters">
+          <div
+            className="sb-lab-grid-filter-chips"
+            role="group"
+            aria-label="Filter by state"
+          >
+            {InstanceStates.map((state, i) => (
+              <FilterChip
                 key={i}
-                className={`dot ${InstanceState[state].toLowerCase()}`}
-              />
-              {InstanceState[state]}
+                isSelected={!stateFilter.has(state)}
+                onToggle={() => toggleStateFilter(state)}
+              >
+                <span className={`dot ${InstanceState[state].toLowerCase()}`} />
+                {InstanceState[state]}
+              </FilterChip>
+            ))}
+          </div>
+          <If condition={serverConfig?.deployment.netlab.enabled}>
+            <div
+              className="sb-lab-grid-filter-chips"
+              role="group"
+              aria-label="Filter by type"
+            >
+              {Object.values(TopologyType).map(type => (
+                <FilterChip
+                  key={type}
+                  isSelected={!typeFilter.has(type)}
+                  onToggle={() => toggleTypeFilter(type)}
+                >
+                  <span
+                    className="material-symbols-outlined"
+                    aria-hidden="true"
+                  >
+                    {TopologyIconMap[type]}
+                  </span>
+                  {type}
+                </FilterChip>
+              ))}
             </div>
-          ))}
+          </If>
         </div>
         <If condition={canCreateLab}>
           <Button
@@ -410,7 +453,7 @@ const LabGrid = (props: LabGridProps) => {
               >
                 <EmptyStateNoLabsInCollection />
               </When>
-              <When condition={stateFilter.size > 0}>
+              <When condition={isFiltered}>
                 <EmptyStateNoFilterResults />
               </When>
               <Otherwise>
@@ -424,6 +467,32 @@ const LabGrid = (props: LabGridProps) => {
     </>
   );
 };
+
+interface FilterChipProps {
+  isSelected: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}
+
+const FilterChip = (props: FilterChipProps) => (
+  <div
+    className={classNames('sb-lab-grid-filter-chip', {
+      selected: props.isSelected,
+    })}
+    role="checkbox"
+    tabIndex={0}
+    aria-checked={props.isSelected}
+    onClick={props.onToggle}
+    onKeyDown={e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        props.onToggle();
+      }
+    }}
+  >
+    {props.children}
+  </div>
+);
 
 const stateOrder: Record<InstanceState, number> = {
   [InstanceState.Running]: 0,
@@ -463,8 +532,8 @@ const labGroups = [
 function matchesLabSearch(lab: Lab, search: string) {
   return (
     search === '' ||
-    [lab.name, lab.topologyName, lab.creator.name].some(value =>
-      matchesSearch(value, search),
+    [lab.name, lab.topologyName, lab.topologyType, lab.creator.name].some(
+      value => matchesSearch(value, search),
     )
   );
 }

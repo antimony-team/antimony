@@ -7,6 +7,7 @@ import {useNavigate} from 'react-router';
 import {Button} from 'primereact/button';
 
 import SBEmptyState from '@sb/components/common/sb-empty-state/sb-empty-state';
+import TopologyIcon from '@sb/components/common/topology-icon/topology-icon';
 import LabEntryPreview from '@sb/components/dashboard-page/lab-grid/lab-entry/lab-entry-preview/lab-entry-preview';
 import {ownGraph} from '@sb/lib/graph/topology-graph';
 import {
@@ -210,12 +211,7 @@ const CollectionOverview = observer((props: CollectionOverviewProps) => {
                       <span className="sb-collection-overview-lab">
                         <span>{lab.name}</span>
                         <span className="sb-collection-overview-lab-meta">
-                          <span
-                            className="material-symbols-outlined"
-                            aria-hidden="true"
-                          >
-                            network_node
-                          </span>
+                          <TopologyIcon type={lab.topologyType} />
                           {lab.topologyId
                             ? (topologyStore.lookup.get(lab.topologyId)
                                 ?.definition.name ?? '')

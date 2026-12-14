@@ -24,6 +24,9 @@ interface ExplorerTreeNodeProps {
 export interface ExplorerTreeNodeData extends TreeNode {
   type: ExplorerTreeNodeType;
   children?: ExplorerTreeNodeData[];
+
+  // What the search finds the node by besides its label, e.g. the type of a topology
+  keywords: string;
 }
 
 export enum ExplorerTreeNodeType {

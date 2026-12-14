@@ -86,6 +86,11 @@ export enum TopologyType {
   Netlab = 'netlab',
 }
 
+export const TopologyIconMap: {[key in TopologyType]: string} = {
+  [TopologyType.Containerlab]: 'network_node',
+  [TopologyType.Netlab]: 'account_tree',
+};
+
 /**
  * The annotations of a topology, which hold the layout of its graph.
  *

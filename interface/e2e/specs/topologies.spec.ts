@@ -327,6 +327,22 @@ test('the explorer filter shows only matching topologies', async ({
   await expect(editor.explorer.row(other.name)).toBeHidden();
 });
 
+test('the explorer filter finds topologies by their type', async ({
+  page,
+  createTopology,
+}) => {
+  const netlab = await createTopology({type: 'netlab'});
+  const containerlab = await createTopology({collection: netlab.collection});
+  const editor = new EditorPage(page);
+  await editor.goto();
+  await editor.explorer.expand(netlab.collection.name);
+
+  await editor.explorer.filter.fill('netlab');
+
+  await expect(editor.explorer.row(netlab.name)).toBeVisible();
+  await expect(editor.explorer.row(containerlab.name)).toBeHidden();
+});
+
 test('a deep link opens the topology and a click opens another', async ({
   page,
   createTopology,

@@ -10,6 +10,7 @@ import {DeviceStore} from '@sb/lib/stores/device-store';
 import {NetlabStore} from '@sb/lib/stores/netlab-store';
 import {SchemaStore} from '@sb/lib/stores/schema-store';
 import {TopologyStore} from '@sb/lib/stores/topology-store';
+import {TopologyIconMap} from '@sb/types/domain/topology';
 import {FetchState} from '@sb/types/types';
 
 const TABS_STORAGE_PREFIX = 'sb:editor-tabs:';
@@ -101,7 +102,7 @@ export class EditorTabStore {
         title: topology.definition.name ?? '',
         subtitle:
           this.collectionStore.lookup.get(topology.collectionId)?.name ?? '',
-        icon: 'network_node',
+        icon: TopologyIconMap[topology.type],
       };
     }
 

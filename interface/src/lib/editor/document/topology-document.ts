@@ -23,6 +23,7 @@ import {TopologyStore} from '@sb/lib/stores/topology-store';
 import {
   Topology,
   TopologyAnnotations,
+  TopologyIconMap,
   TopologyIn,
   TopologyType,
 } from '@sb/types/domain/topology';
@@ -48,7 +49,8 @@ export const GENERATED_FILE = 'generated';
 export class TopologyDocument extends BaseDocument {
   public readonly id: string;
   public readonly topologyId: string;
-  public readonly icon = 'network_node';
+  public readonly type: TopologyType;
+  public readonly icon: string;
   public readonly graph: GraphModel;
   public readonly files: readonly DocumentFile[];
 
@@ -73,6 +75,8 @@ export class TopologyDocument extends BaseDocument {
 
     this.id = topology.id;
     this.topologyId = topology.id;
+    this.type = topology.type;
+    this.icon = TopologyIconMap[topology.type];
     this.topologyStore = topologyStore;
     this.collectionStore = collectionStore;
 

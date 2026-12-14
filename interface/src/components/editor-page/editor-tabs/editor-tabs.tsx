@@ -3,6 +3,7 @@ import React, {MouseEvent} from 'react';
 import classNames from 'classnames';
 import {observer} from 'mobx-react-lite';
 
+import DocumentIcon from '@sb/components/editor-page/document-icon/document-icon';
 import {EditorDocument} from '@sb/lib/editor/document/editor-document';
 import {useEditorTabStore, useStatusMessages} from '@sb/lib/stores/root-store';
 import {If} from '@sb/types/control';
@@ -70,12 +71,10 @@ const EditorTabs = observer(() => {
               // A double click keeps a preview tab open
               onDoubleClick={() => tabStore.pin(document.id)}
             >
-              <span
-                className="material-symbols-outlined sb-editor-tab-icon"
-                aria-hidden="true"
-              >
-                {document.icon}
-              </span>
+              <DocumentIcon
+                document={document}
+                className="sb-editor-tab-icon"
+              />
               <span className="sb-editor-tab-title" data-text={document.title}>
                 {document.title}
               </span>

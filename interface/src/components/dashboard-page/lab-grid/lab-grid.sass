@@ -33,6 +33,12 @@
   .sb-lab-grid-header-subtitle
     color: var(--text-muted)
 
+  // The groups of chips, a group that doesn't fit moves to the next line as a whole
+  .sb-lab-grid-filters
+    display: flex
+    flex-wrap: wrap
+    gap: 8px 16px
+
   .sb-lab-grid-filter-chips
     display: flex
     flex-wrap: wrap
@@ -56,6 +62,10 @@
 
       &:active
         background-color: var(--active)
+
+      .material-symbols-outlined
+        font-size: 19px
+        font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 20
 
       &.selected
         background-color: var(--surface-selected)

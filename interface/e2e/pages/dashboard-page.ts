@@ -68,6 +68,13 @@ export class DashboardPage {
       .filter({hasText: new RegExp(`^${state}$`)});
   }
 
+  /** A type filter chip, "containerlab" or "netlab". Only there if the server has netlab enabled. */
+  typeChip(type: 'containerlab' | 'netlab'): Locator {
+    return this.grid
+      .getByRole('group', {name: 'Filter by type'})
+      .getByRole('checkbox', {name: type, exact: true});
+  }
+
   /** Opens a lab by clicking its card. */
   async openLab(labName: string) {
     await this.card(labName).click();
