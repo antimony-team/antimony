@@ -1057,6 +1057,53 @@ const docTemplate = `{
                         "BasicAuth": []
                     }
                 ]
+            },
+            "delete": {
+                "description": "The next generation runs netlab again. Labs keep what netlab generated for them. Nothing happens if netlab hasn't\ngenerated anything yet.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "topologies"
+                ],
+                "summary": "Delete what netlab generated from a netlab topology",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The ID of the netlab topology",
+                        "name": "topologyId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "400": {
+                        "description": "The topology isn't a netlab topology, or netlab isn't enabled.",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "The user isn't authorized"
+                    },
+                    "403": {
+                        "description": "Access to the resource was denied. Details in the request body.",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "498": {
+                        "description": "The provided access token is not valid"
+                    }
+                },
+                "security": [
+                    {
+                        "BasicAuth": []
+                    }
+                ]
             }
         },
         "/users": {

@@ -275,6 +275,11 @@ func (m *Manager) CreateNetlabOutputDirectory(topologyId string) (string, error)
 	return directory, nil
 }
 
+// DeleteNetlabOutput deletes what netlab generated for a topology, if it generated anything.
+func (m *Manager) DeleteNetlabOutput(topologyId string) error {
+	return m.delete(filepath.Join(m.storagePath, topologyId, NetlabTopologyOutputDirectory))
+}
+
 // ReadNetlabOutput reads what netlab last generated for a topology.
 // - The topology definition netlab used
 // - The containerlab topology netlab generated

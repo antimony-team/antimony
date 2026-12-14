@@ -529,28 +529,9 @@ func (s *Service) GenerateNetlabOutput(
 	topologyId string,
 	authUser auth.AuthenticatedUser,
 ) (*NetlabGenerateOut, error) {
-	topology, err := s.repo.GetByUuid(ctx, topologyId)
+	topology, err := s.getNetlabTopologyToWrite(ctx, topologyId, authUser)
 	if err != nil {
 		return nil, err
-	}
-
-	// Deny request if user is not the owner of the requested topology or an admin
-	if !authUser.IsAdmin && authUser.UserId != topology.Creator.UUID {
-		return nil, utils.ErrNoWriteAccessToTopology
-	}
-
-	// Deny request if user does not have access to topology's collection
-	if !authUser.IsAdmin &&
-		(!topology.Collection.PublicWrite || !slices.Contains(authUser.Collections, topology.Collection.Name)) {
-		return nil, utils.ErrNoWriteAccessToCollection
-	}
-
-	if topology.Type != Types.Netlab {
-		return nil, utils.ErrNotNetlabTopology
-	}
-
-	if !s.config.Deployment.Netlab.Enabled {
-		return nil, utils.ErrNetlabDisabled
 	}
 
 	// We have to make sure only thread reads / writes the netlab topology at once
@@ -787,6 +768,60 @@ func (s *Service) createTopologyFull(ctx context.Context, topology *Topology) (*
 		LastDeployFailed: topology.LastDeployFailed,
 		PolicyFindings:   findings,
 	}, nil
+}
+
+// DeleteNetlabOutput deletes what netlab generated for a netlab topology, so netlab runs again the next time. Labs keep
+// theirs, they have their own.
+func (s *Service) DeleteNetlabOutput(ctx context.Context, topologyId string, authUser auth.AuthenticatedUser) error {
+	topology, err := s.getNetlabTopologyToWrite(ctx, topologyId, authUser)
+	if err != nil {
+		return err
+	}
+
+	lock := s.getNetlabGenerateLock(topology.UUID)
+	lock.Lock()
+	defer lock.Unlock()
+
+	lock.inputHash = ""
+	if err := s.storageManager.DeleteNetlabOutput(topology.UUID); err != nil {
+		log.Errorf("Failed to delete netlab output of %s: %s", topology.UUID, err.Error())
+		return utils.ErrFileStorage
+	}
+
+	return nil
+}
+
+// getNetlabTopologyToWrite returns a netlab topology whose output the user may generate or delete, if netlab is enabled
+func (s *Service) getNetlabTopologyToWrite(
+	ctx context.Context,
+	topologyId string,
+	authUser auth.AuthenticatedUser,
+) (*Topology, error) {
+	topology, err := s.repo.GetByUuid(ctx, topologyId)
+	if err != nil {
+		return nil, err
+	}
+
+	// Deny request if user is not the owner of the requested topology or an admin
+	if !authUser.IsAdmin && authUser.UserId != topology.Creator.UUID {
+		return nil, utils.ErrNoWriteAccessToTopology
+	}
+
+	// Deny request if user does not have access to topology's collection
+	if !authUser.IsAdmin &&
+		(!topology.Collection.PublicWrite || !slices.Contains(authUser.Collections, topology.Collection.Name)) {
+		return nil, utils.ErrNoWriteAccessToCollection
+	}
+
+	if topology.Type != Types.Netlab {
+		return nil, utils.ErrNotNetlabTopology
+	}
+
+	if !s.config.Deployment.Netlab.Enabled {
+		return nil, utils.ErrNetlabDisabled
+	}
+
+	return topology, nil
 }
 
 func (s *Service) getNetlabGenerateLock(topologyId string) *netlabGenerateLock {

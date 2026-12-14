@@ -328,3 +328,31 @@ func (h *Handler) GenerateNetlabOutput(ctx *gin.Context) {
 
 	ctx.JSON(utils.CreateOkResponse(output))
 }
+
+// @Summary	Delete what netlab generated from a netlab topology
+// @Description	The next generation runs netlab again. Labs keep what netlab generated for them. Nothing happens if netlab hasn't
+// @Description	generated anything yet.
+// @Produce	json
+// @Tags		topologies
+// @Security	BasicAuth
+// @Success	200			{object}	nil
+// @Failure	400			{object}	utils.ErrorResponse	"The topology isn't a netlab topology, or netlab isn't enabled."
+// @Failure	401			{object}	nil					"The user isn't authorized"
+// @Failure	498			{object}	nil					"The provided access token is not valid"
+// @Failure	403			{object}	utils.ErrorResponse	"Access to the resource was denied. Details in the request body."
+// @Param		topologyId	path		string				true	"The ID of the netlab topology"
+// @Router		/topologies/{topologyId}/netlab/generated [delete]
+func (h *Handler) DeleteNetlabOutput(ctx *gin.Context) {
+	authUser, ok := ctx.MustGet("authUser").(auth.AuthenticatedUser)
+	if !ok {
+		ctx.JSON(utils.CreateErrorResponse(utils.ErrAccessTokenInvalid))
+		return
+	}
+
+	if err := h.service.DeleteNetlabOutput(ctx.Request.Context(), ctx.Param("topologyId"), authUser); err != nil {
+		ctx.JSON(utils.CreateErrorResponse(err))
+		return
+	}
+
+	ctx.JSON(utils.CreateOkResponse[any](nil))
+}

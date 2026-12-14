@@ -21,5 +21,6 @@ func RegisterRoutes(route *gin.Engine, handler *Handler, authManager *auth.Manag
 
 		routes.GET("/:topologyId/netlab/generated", handler.GetNetlabOutput)
 		routes.POST("/:topologyId/netlab/generated", handler.GenerateNetlabOutput)
+		routes.DELETE("/:topologyId/netlab/generated", handler.DeleteNetlabOutput)
 	}
 }

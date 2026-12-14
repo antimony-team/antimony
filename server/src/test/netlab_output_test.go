@@ -31,6 +31,10 @@ func generateNetlabOutput(h *Harness, topologyId string, token string) *Response
 	return h.POST(netlabOutputURL(topologyId), nil, token)
 }
 
+func deleteNetlabOutput(h *Harness, topologyId string, token string) *Response {
+	return h.DELETE(netlabOutputURL(topologyId), token)
+}
+
 func saveDefinition(h *Harness, topologyId string, definition string) {
 	h.PATCH("/topologies/"+topologyId, topology.TopologyInPartial{Definition: ptr(definition)}, h.Seed.Admin.Token).
 		RequireOk(nil)
@@ -281,6 +285,28 @@ func TestGenerateNetlabOutput_NetlabNotStartingIsAServerError(t *testing.T) {
 	assert.NotContains(t, response.Body(), h.Config.FileSystem.Storage, "the error mustn't tell the server's paths")
 }
 
+func TestDeleteNetlabOutput_DeletesItAndNetlabGeneratesItAgain(t *testing.T) {
+	h := NewHarness(t, WithNetlab())
+	requireNetlab(t)
+	topologyId := createNetlabTopology(t, h, netlabTopology)
+	generateNetlabOutput(h, topologyId, h.Seed.Admin.Token).RequireOk(nil)
+
+	deleteNetlabOutput(h, topologyId, h.Seed.Admin.Token).RequireOk(nil)
+
+	assert.Nil(t, getNetlabOutput(t, h, topologyId))
+	var generated topology.NetlabGenerateOut
+	generateNetlabOutput(h, topologyId, h.Seed.Admin.Token).RequireOk(&generated)
+	assert.NotEmpty(t, generated.GeneratedClabTopology)
+}
+
+func TestDeleteNetlabOutput_DoesNothingBeforeNetlabGeneratedAny(t *testing.T) {
+	h := NewHarness(t, WithNetlab())
+	topologyId := createNetlabTopology(t, h, netlabTopology)
+
+	deleteNetlabOutput(h, topologyId, h.Seed.Admin.Token).RequireOk(nil)
+	assert.Nil(t, getNetlabOutput(t, h, topologyId))
+}
+
 // A lab generates its own output, with its own names and management network
 func TestGenerateNetlabOutput_LabsDontGetTheOutputOfTheirTopology(t *testing.T) {
 	h := NewHarness(t, WithNetlab())
@@ -302,6 +328,8 @@ func TestGenerateNetlabOutput_ContainerlabTopologiesHaveNone(t *testing.T) {
 		RequireError(http.StatusBadRequest, notNetlabTopologyErrorCode)
 	generateNetlabOutput(h, TopologyAdminID, h.Seed.Admin.Token).
 		RequireError(http.StatusBadRequest, notNetlabTopologyErrorCode)
+	deleteNetlabOutput(h, TopologyAdminID, h.Seed.Admin.Token).
+		RequireError(http.StatusBadRequest, notNetlabTopologyErrorCode)
 }
 
 func TestGetNetlabOutput_OnlyForUsersWhoSeeTheTopology(t *testing.T) {
@@ -317,6 +345,7 @@ func TestGenerateNetlabOutput_NeedsWriteAccessToTheTopology(t *testing.T) {
 	topologyId := createNetlabTopology(t, h, netlabTopology)
 
 	generateNetlabOutput(h, topologyId, h.Seed.Member.Token).RequireStatus(http.StatusForbidden)
+	deleteNetlabOutput(h, topologyId, h.Seed.Member.Token).RequireStatus(http.StatusForbidden)
 }
 
 // netlab runs code from the topology on the server, so generating is restricted like creating a lab of the topology
@@ -351,5 +380,7 @@ func TestNetlabOutput_NeedsNetlabToBeEnabled(t *testing.T) {
 	h.GET(netlabOutputURL(topologyId), h.Seed.Admin.Token).
 		RequireError(http.StatusBadRequest, netlabDisabledErrorCode)
 	generateNetlabOutput(h, topologyId, h.Seed.Admin.Token).
+		RequireError(http.StatusBadRequest, netlabDisabledErrorCode)
+	deleteNetlabOutput(h, topologyId, h.Seed.Admin.Token).
 		RequireError(http.StatusBadRequest, netlabDisabledErrorCode)
 }
