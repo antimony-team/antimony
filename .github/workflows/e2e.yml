@@ -19,7 +19,7 @@ permissions:
 
 env:
   # The netlab of the server image (see server/Dockerfile)
-  NETLAB_PACKAGE: networklab @ https://github.com/ipspace/netlab/archive/3ade0db6c0203e928c4938f9b11791307dcae06c.tar.gz
+  NETLAB_PACKAGE: networklab @ https://github.com/ipspace/netlab/archive/6bc5f473ea426119d88fc2bf721e2f47daef9d76.tar.gz
 
 # A newer push to the same branch or pull request replaces a run that is still going
 concurrency:
