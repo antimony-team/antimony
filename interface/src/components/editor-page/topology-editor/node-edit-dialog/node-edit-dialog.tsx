@@ -3,7 +3,6 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import objectPath from 'object-path';
 
 import {Accordion, AccordionTab} from 'primereact/accordion';
-import {OverlayPanel} from 'primereact/overlaypanel';
 
 import SBDialog from '@sb/components/common/sb-dialog/sb-dialog';
 import SBDropdown, {
@@ -19,13 +18,13 @@ import {
   useStatusMessages,
   useTopologyStore,
 } from '@sb/lib/stores/root-store';
-import {useReturnFocus} from '@sb/lib/utils/hooks';
 import {If} from '@sb/types/control';
 import {TopologyAnnotations} from '@sb/types/domain/topology';
 import {TopologyDefinition} from '@sb/types/domain/topology-definition';
 import {Position} from '@sb/types/types';
 
 import NodeConnectionTable from './node-connection-table/node-connection-table';
+import NodeIconButton from './node-icon-button/node-icon-button';
 import NodePropertyTable from './node-property-table/node-property-table';
 
 import './node-edit-dialog.sass';
@@ -83,9 +82,6 @@ const NodeEditDialog = (props: NodeEditDialogProps) => {
   const [inheritedKind, setInheritedKind] = useState<string | null>(null);
   const nameFieldRef = useRef<SBInputRef>(null);
   const kindDropdownRef = useRef<SBDropdownRef>(null);
-  const iconSelectorOverlay = useRef<OverlayPanel>(null);
-  const iconSelectorReturnFocus = useReturnFocus();
-  const iconSelectorAnchor = useRef<HTMLButtonElement>(null);
 
   const [nodeIcon, setNodeIcon] = useState<string>('');
   const [sectionSizes, setSectionSizes] = useState<Map<string, number>>(
@@ -231,16 +227,11 @@ const NodeEditDialog = (props: NodeEditDialogProps) => {
     nameFieldRef.current?.input.current?.focus();
   }
 
-  function onOpenIconSelector(event: React.SyntheticEvent) {
-    iconSelectorOverlay.current?.toggle(event, iconSelectorAnchor.current!);
-  }
-
   function onSelectIcon(icon: string) {
     if (!nodeEditor) return;
 
     nodeEditor.onUpdateIcon(icon);
     setNodeIcon(deviceStore.getNodeIcon(nodeEditor.getNodeIcon()));
-    iconSelectorOverlay.current?.hide();
   }
 
   return (
@@ -256,18 +247,7 @@ const NodeEditDialog = (props: NodeEditDialogProps) => {
     >
       <If condition={nodeEditor !== null}>
         <div className="sb-node-edit-dialog-identity">
-          <button
-            type="button"
-            className="sb-node-edit-dialog-icon"
-            ref={iconSelectorAnchor}
-            aria-label="Change icon"
-            onClick={onOpenIconSelector}
-          >
-            <img src={nodeIcon} alt="" />
-            <span className="sb-node-edit-dialog-icon-badge" aria-hidden="true">
-              <i className="pi pi-pencil" />
-            </span>
-          </button>
+          <NodeIconButton iconPath={nodeIcon} onSelect={onSelectIcon} />
           <div className="sb-node-edit-dialog-field">
             <SBInput
               id="sb-node-name"
@@ -346,37 +326,6 @@ const NodeEditDialog = (props: NodeEditDialogProps) => {
           </Accordion>
         </div>
       </If>
-      <OverlayPanel
-        ref={iconSelectorOverlay}
-        className="sb-node-edit-dialog-popover sb-icon-selector-panel"
-        onShow={() => {
-          iconSelectorReturnFocus.onShow();
-          iconSelectorOverlay.current
-            ?.getElement()
-            ?.querySelector<HTMLElement>('[aria-pressed="true"], button')
-            ?.focus();
-        }}
-        onHide={() =>
-          iconSelectorReturnFocus.onHide(
-            iconSelectorOverlay.current?.getElement(),
-          )
-        }
-      >
-        <div className="sb-icon-selector-container">
-          {deviceStore.getAllIcons().map(([icon, path]) => (
-            <button
-              key={icon}
-              type="button"
-              className="sb-icon-selector-entry"
-              aria-pressed={nodeIcon.endsWith(`/${icon}.svg`)}
-              onClick={() => onSelectIcon(icon)}
-            >
-              <img src={path} alt="" />
-              <span>{icon}</span>
-            </button>
-          ))}
-        </div>
-      </OverlayPanel>
     </SBDialog>
   );
 };
