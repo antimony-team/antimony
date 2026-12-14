@@ -31,7 +31,9 @@
   &.warning
     color: var(--warning-color-text)
 
-// Like the editor's alert of a conflict, beside the toolbar of the graph
+// Laid out like the editor's alert of a conflict, beside the toolbar of the
+// graph. Text as large as the editor's other notices, tinted like the warning of
+// SBEmptyState, on the page's colour as it covers the graph
 .sb-netlab-graph-alert
   position: absolute
   top: 12px
@@ -43,14 +45,15 @@
   flex-wrap: wrap
   gap: 8px
   padding: 6px 12px
-  border: 1px solid var(--border)
+  border: 1px solid var(--warning-color)
   border-radius: 8px
-  background-color: var(--warning-color)
+  background-color: color-mix(in oklab, var(--warning-color-text) 12%, var(--surface-page))
   color: var(--text)
-  font-size: 14px
+  font-size: 16px
 
+  // Like the icon of the toolbar's Generate button
   > .material-symbols-outlined
-    font-size: 18px
+    font-size: 20px
     color: var(--warning-color-text)
 
   > span:nth-child(2)

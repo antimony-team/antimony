@@ -87,9 +87,9 @@ const NetlabGraphStatus = observer((props: NetlabGraphStatusProps) => {
             </span>
             <span className="sb-tooltip-target">
               <Button
-                text
-                size="small"
+                outlined
                 label={generator.isGenerating ? 'Generating…' : 'Regenerate'}
+                icon={<span className="material-symbols-outlined">bolt</span>}
                 disabled={!!props.generateBlocker || generator.isGenerating}
                 tooltip={props.generateBlocker ?? undefined}
                 tooltipOptions={{position: 'bottom', showOnDisabled: true}}
