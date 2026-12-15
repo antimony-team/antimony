@@ -93,7 +93,7 @@ describe('TopologyDocument of a netlab topology', () => {
       const generated = fileOf(document, GENERATED_FILE);
 
       expect(generated.state).toBe('ready');
-      expect(generated.buffer?.text).toContain('topology_4:');
+      expect(generated.buffer?.text).toContain('bridge_4:');
       expect(document.isEdited).toBe(false);
     });
   });
@@ -114,7 +114,7 @@ describe('TopologyDocument of a netlab topology', () => {
         'r2',
         'r3',
         'h1',
-        'topology_4',
+        'bridge_4',
       ]);
     });
 
@@ -154,10 +154,10 @@ describe('TopologyDocument of a netlab topology', () => {
       const {graph} = document;
 
       graph.connectNodes('r1', 'r1');
-      graph.connectNodes('r1', 'topology_4');
+      graph.connectNodes('r1', 'bridge_4');
 
       expect(graph.canConnect('r1')).toBe(true);
-      expect(graph.canConnect('topology_4')).toBe(false);
+      expect(graph.canConnect('bridge_4')).toBe(false);
       expect(document.isEdited).toBe(false);
     });
 
@@ -246,7 +246,7 @@ describe('TopologyDocument of a netlab topology', () => {
         annotations.nodeAnnotations.map(
           (annotation: {id: string}) => annotation.id,
         ),
-      ).toEqual(['r1', 'r2', 'r3', 'h1', 'topology_4']);
+      ).toEqual(['r1', 'r2', 'r3', 'h1', 'bridge_4']);
     });
   });
 

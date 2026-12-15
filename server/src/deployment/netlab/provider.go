@@ -24,10 +24,10 @@ const (
 	// file per user by default, where every lab has the same instance id and the second lab would conflict with the first.
 	statusFileName = "netlab.status.yaml"
 
-	// OutputBridgePrefix starts the names of the bridges in a topology's netlab output, e.g. topology_1 for the first LAN.
+	// OutputBridgePrefix starts the names of the bridges in a topology's netlab output, e.g. bridge_1 for the first LAN.
 	// netlab names bridges after the lab, and the output has no lab, so it's created with this as the lab name. The
 	// names then don't depend on the topology's name, and a lab of the topology can rename them to its own.
-	OutputBridgePrefix = "topology"
+	OutputBridgePrefix = "bridge"
 
 	// bridgePrefixLength is how much of the lab name netlab puts in the names of the bridges, since the name of a Linux
 	// interface has at most 15 characters.

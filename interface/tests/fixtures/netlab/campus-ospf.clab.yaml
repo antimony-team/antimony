@@ -1,4 +1,4 @@
-name: topology
+name: bridge
 prefix: "clab"
 
 mgmt:
@@ -49,7 +49,7 @@ topology:
       binds:
       - node_files/-shared-hosts:/etc/hosts:ro
 
-    topology_4:
+    bridge_4:
       kind: bridge
 
   links:
@@ -64,13 +64,13 @@ topology:
     - "r3:eth2"
   - endpoints:
     - "r2:eth3"
-    - "topology_4:bni0n2i3"
+    - "bridge_4:bni0n2i3"
   - endpoints:
     - "r3:eth3"
-    - "topology_4:bni0n3i3"
+    - "bridge_4:bni0n3i3"
   - endpoints:
     - "h1:eth1"
-    - "topology_4:bni0n4i1"
+    - "bridge_4:bni0n4i1"
   - type: dummy
     endpoint:
       node: "r1"

@@ -113,7 +113,7 @@
     },
     {
       "_linkname": "links[4]",
-      "bridge": "topology_4",
+      "bridge": "bridge_4",
       "interfaces": [
         {
           "ifindex": 3,
@@ -143,7 +143,7 @@
     },
     {
       "_linkname": "links[5]",
-      "bridge": "topology_5",
+      "bridge": "bridge_5",
       "interfaces": [
         {
           "ifindex": 3,
@@ -165,7 +165,7 @@
     "routing",
     "ospf"
   ],
-  "name": "topology",
+  "name": "bridge",
   "nodes": {
     "h1": {
       "_node_config": {
@@ -204,11 +204,11 @@
         "kind": "linux"
       },
       "device": "linux",
-      "hostname": "clab-topology-h1",
+      "hostname": "clab-bridge-h1",
       "id": 4,
       "interfaces": [
         {
-          "bridge": "topology_4",
+          "bridge": "bridge_4",
           "gateway": {
             "ipv4": "172.16.0.2/24"
           },
@@ -338,7 +338,7 @@
         "kind": "frr"
       },
       "device": "frr",
-      "hostname": "clab-topology-r1",
+      "hostname": "clab-bridge-r1",
       "id": 1,
       "interfaces": [
         {
@@ -384,7 +384,7 @@
           "type": "p2p"
         },
         {
-          "bridge": "topology_5",
+          "bridge": "bridge_5",
           "ifindex": 3,
           "ifname": "eth3",
           "ipv4": "172.16.1.1/24",
@@ -495,7 +495,7 @@
         "kind": "frr"
       },
       "device": "frr",
-      "hostname": "clab-topology-r2",
+      "hostname": "clab-bridge-r2",
       "id": 2,
       "interfaces": [
         {
@@ -541,7 +541,7 @@
           "type": "p2p"
         },
         {
-          "bridge": "topology_4",
+          "bridge": "bridge_4",
           "ifindex": 3,
           "ifname": "eth3",
           "ipv4": "172.16.0.2/24",
@@ -662,7 +662,7 @@
         "kind": "frr"
       },
       "device": "frr",
-      "hostname": "clab-topology-r3",
+      "hostname": "clab-bridge-r3",
       "id": 3,
       "interfaces": [
         {
@@ -708,7 +708,7 @@
           "type": "p2p"
         },
         {
-          "bridge": "topology_4",
+          "bridge": "bridge_4",
           "ifindex": 3,
           "ifname": "eth3",
           "ipv4": "172.16.0.3/24",

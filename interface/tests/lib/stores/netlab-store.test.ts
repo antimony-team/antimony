@@ -69,8 +69,8 @@ describe('NetlabStore', () => {
       await store.fetch('topology-id');
 
       const graph = store.generationOf('topology-id').output!.graph!;
-      expect(graph.nodeNames).toEqual(['r1', 'r2', 'r3', 'h1', 'topology_4']);
-      expect(graph.nodes.get('topology_4')?.device).toBe('bridge');
+      expect(graph.nodeNames).toEqual(['r1', 'r2', 'r3', 'h1', 'bridge_4']);
+      expect(graph.nodes.get('bridge_4')?.device).toBe('bridge');
     });
 
     it('forgets an output the server no longer has', async () => {

@@ -89,7 +89,7 @@ export function createNetlabTopology(
   );
 }
 
-// What netlab generated from the netlab topology, the LAN's bridge is topology_4
+// What netlab generated from the netlab topology, the LAN's bridge is bridge_4
 export function netlabOutput(
   originalDefinition = NETLAB_TOPOLOGY,
 ): NetlabGenerateOut {
