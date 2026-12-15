@@ -694,6 +694,17 @@ func (s *Service) DeployLab(lab *lab.Lab) error {
 
 		if err != nil {
 			s.instancesMutex.Unlock()
+
+			s.topologyService.SetLastDeployFailed(context.Background(), &lab.Topology, true)
+
+			s.sendLabUpdate(
+				lab, statusmessage.Error(
+					"Runtime", fmt.Sprintf("Failed to create lab instance '%s'", lab.Name),
+					"Failed to create lab instance.",
+					"name", lab.Name, "id", lab.UUID, "err", err.Error(),
+				),
+				nil,
+			)
 			return err
 		}
 
@@ -1154,7 +1165,7 @@ func (s *Service) createInstance(
 ) (*Instance, error) {
 	var topologyDefinition clabtypes.TopologyDefinition
 
-	err := s.schemaService.ParseClabTopology(topologyDefinitionString, &topologyDefinition, new(any))
+	err := s.schemaService.ParseGeneratedClabTopology(topologyDefinitionString, &topologyDefinition)
 	if err != nil {
 		log.Error(
 			"Failed to parse topology definition for newly created instance",
@@ -1498,7 +1509,7 @@ func (s *Service) reviveInstances() {
 		}
 
 		var topologyDefinition clabtypes.TopologyDefinition
-		err = s.schemaService.ParseClabTopology(topologyDefinitionString, &topologyDefinition, new(any))
+		err = s.schemaService.ParseGeneratedClabTopology(topologyDefinitionString, &topologyDefinition)
 		if err != nil {
 			log.Error(
 				"[NECRO] Failed to parse topology definition for revived lab. Skipping",

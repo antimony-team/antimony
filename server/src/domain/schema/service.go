@@ -89,6 +89,17 @@ func (u *Service) ParseClabTopology(data string, definition *clabtypes.TopologyD
 	return nil
 }
 
+// ParseGeneratedClabTopology unmarshals a containerlab topology the server generated, e.g. the one a lab deploys. Here,
+// we don't need to check against the schema as netlab can produce clab topologies that aren't compatible with the schema
+// but still work fine with clab.
+func (u *Service) ParseGeneratedClabTopology(data string, definition *clabtypes.TopologyDefinition) error {
+	if err := yaml.Unmarshal([]byte(data), definition); err != nil {
+		return fmt.Errorf("%w: %s", utils.ErrInvalidTopology, err.Error())
+	}
+
+	return nil
+}
+
 // netlabNamePattern is the rule of containerlab's schema for topology names, so the names of all topologies follow the
 // same rule. netlab's own rule doesn't apply, since the labs deploy the topology under their instance name.
 var netlabNamePattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9-._]*$`)

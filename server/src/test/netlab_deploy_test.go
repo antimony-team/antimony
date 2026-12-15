@@ -273,6 +273,18 @@ func TestDeployLab_NetlabLabHasTheNodesNetlabGenerates(t *testing.T) {
 	assert.Equal(t, instance.InstanceStates.Running, deployed.State)
 }
 
+func TestDeployLab_NetlabLabWithNodesInNoGroupIsDeployed(t *testing.T) {
+	h := NewHarness(t, WithNetlab())
+	requireNetlab(t)
+
+	// netlab puts linux nodes in groups of its own, and writes an empty group for the other nodes
+	labId := createLab(t, h, createNetlabTopology(t, h, "name: groups\nnodes:\n  r:\n    device: frr\n  h:\n    "+
+		"device: linux\nlinks: [r-h]\n"), "groups").UUID
+	h.DeployLab(labId)
+
+	assert.Equal(t, instance.InstanceStates.Running, h.InstanceService.GetInstance(labId).State)
+}
+
 func TestDeployLab_NetlabLabIsDeployedBetweenTheStartPhases(t *testing.T) {
 	recorder := &phaseRecorder{Provider: dummy.CreateProvider()}
 	h := NewHarness(t, WithNetlab(), WithRuntimeProvider(recorder))
