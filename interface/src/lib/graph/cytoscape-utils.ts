@@ -9,6 +9,7 @@ import {
   readLayerItems,
   unionBox,
 } from '@sb/lib/graph/annotation-geometry';
+import {kindIcon, NodeType, nodeTypeOf} from '@sb/lib/graph/node-kinds';
 import {GRID_SPACING, placeNodes} from '@sb/lib/graph/placement';
 import {graphLinks, readGraphNodes} from '@sb/lib/graph/topology-graph';
 import {GraphTopology} from '@sb/types/domain/topology';
@@ -27,19 +28,25 @@ export function generateGraph(
 ): ElementDefinition[] {
   const elements: ElementDefinition[] = [];
   const placedPositions = placeNodes(topology.definition, topology.annotations);
+  const bridges = new Set<string>();
 
   for (const node of readGraphNodes(
     topology.definition,
     topology.annotations,
   )) {
+    const icon = node.icon ?? kindIcon(node.kind);
+    const nodeType = nodeTypeOf(node.kind);
+    if (nodeType === NodeType.Bridge) bridges.add(node.name);
+
     elements.push({
       data: {
         id: node.name,
         label: node.name,
         title: node.name,
         kind: node.kind ?? '',
-        image: icons.getNodeIcon(node.icon),
-        shape: icons.getNodeShape(node.icon),
+        nodeType,
+        image: nodeType === NodeType.Bridge ? '' : icons.getNodeIcon(icon),
+        shape: icons.getNodeShape(icon),
       },
       selectable: true,
       position: node.position ?? placedPositions.get(node.name),
@@ -50,14 +57,22 @@ export function generateGraph(
   for (const link of graphLinks(topology.definition)) {
     const [source, target] = link.endpoints;
 
+    // The ports of a bridge are only named because containerlab needs a name
+    const sourceLabel = bridges.has(source.node)
+      ? ''
+      : (source.interface ?? '');
+    const targetLabel = bridges.has(target.node)
+      ? ''
+      : (target.interface ?? '');
+
     elements.push({
       data: {
         id: link.index.toString(),
         source: source.node,
         target: target.node,
-        title: `${source.node}:${source.interface ?? ''} <···> ${target.node}:${target.interface ?? ''}`,
-        sourceLabel: source.interface ?? '',
-        targetLabel: target.interface ?? '',
+        title: `${endpointTitle(source.node, sourceLabel)} <···> ${endpointTitle(target.node, targetLabel)}`,
+        sourceLabel,
+        targetLabel,
       },
       // Links are only highlighted while their context menu is open
       selectable: false,
@@ -66,6 +81,10 @@ export function generateGraph(
   }
 
   return elements;
+}
+
+function endpointTitle(node: string, label: string) {
+  return label ? `${node}:${label}` : node;
 }
 
 /**

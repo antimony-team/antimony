@@ -1,3 +1,4 @@
+import {NodeType, nodeTypeOf} from '@sb/lib/graph/node-kinds';
 import {
   Instance,
   InstanceNode,
@@ -16,40 +17,45 @@ export class NodeActionChecker {
 
   public get canStart() {
     return (
-      this.isInstanceRunning && this.assertNodeState(InstanceNodeState.Stopped)
+      this.isContainerRunning && this.assertNodeState(InstanceNodeState.Stopped)
     );
   }
 
   public get canStop() {
     return (
-      this.isInstanceRunning && this.assertNodeState(InstanceNodeState.Running)
+      this.isContainerRunning && this.assertNodeState(InstanceNodeState.Running)
     );
   }
 
   public get canRestart() {
     return (
-      this.isInstanceRunning && this.assertNodeState(InstanceNodeState.Running)
+      this.isContainerRunning && this.assertNodeState(InstanceNodeState.Running)
     );
   }
 
   public get canOpenTerminal() {
-    return this.isInstanceRunning && this.node?.isReady;
+    return this.isContainerRunning && this.node?.isReady;
   }
 
   public get canShowLogs() {
-    return Boolean(this.instance);
+    return Boolean(this.instance) && this.hasContainer;
   }
 
   public get canShowStats() {
-    return this.isInstanceRunning && this.node?.isReady;
+    return this.isContainerRunning && this.node?.isReady;
   }
 
   public get canShowCaptures() {
-    return this.isInstanceRunning && this.node?.isReady;
+    return this.isContainerRunning && this.node?.isReady;
   }
 
-  private get isInstanceRunning() {
-    return this.instance?.state === InstanceState.Running;
+  // Bridges and nodes outside the lab have no container of the lab to act on
+  private get hasContainer() {
+    return nodeTypeOf(this.node?.kind) === NodeType.Container;
+  }
+
+  private get isContainerRunning() {
+    return this.instance?.state === InstanceState.Running && this.hasContainer;
   }
 
   private assertNodeState(...states: InstanceNodeState[]) {

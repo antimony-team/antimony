@@ -117,6 +117,7 @@ describe('generateGraph', () => {
         label: 'a',
         title: 'a',
         kind: 'linux',
+        nodeType: 'container',
         image: 'icon:router',
         shape: 'ellipse',
       },
@@ -148,6 +149,64 @@ describe('generateGraph', () => {
         classes: 'edge',
       },
     ]);
+  });
+
+  describe('nodes without a container', () => {
+    const elements = generateGraph(
+      {
+        definition: format.read(`name: lab
+topology:
+  nodes:
+    r1: {kind: linux}
+    br: {kind: bridge}
+    srv: {kind: host}
+    k8s: {kind: k8s-kind}
+    probe: {kind: ext-container}
+  links:
+    - endpoints: ["r1:eth1", "br:eth1"]
+    - endpoints: ["br:eth2", "srv:veth0"]
+`)!,
+        annotations: {nodeAnnotations: [{id: 'probe', icon: 'client'}]},
+      },
+      icons,
+    );
+    const node = (id: string) =>
+      elements.find(element => element.data.id === id)!.data;
+
+    it('draws bridges without an icon', () => {
+      expect(node('br')).toMatchObject({nodeType: 'bridge', image: ''});
+    });
+
+    it('draws the server and other nodes outside the lab with an icon', () => {
+      expect(node('srv')).toMatchObject({
+        nodeType: 'external',
+        image: 'icon:host',
+      });
+      expect(node('k8s')).toMatchObject({
+        nodeType: 'external',
+        image: 'icon:cluster',
+      });
+      expect(node('probe')).toMatchObject({
+        nodeType: 'external',
+        image: 'icon:client',
+      });
+    });
+
+    it('leaves the ports of bridges unlabeled', () => {
+      const edges = elements.filter(element => element.classes === 'edge');
+      expect(edges.map(edge => edge.data)).toEqual([
+        expect.objectContaining({
+          title: 'r1:eth1 <···> br',
+          sourceLabel: 'eth1',
+          targetLabel: '',
+        }),
+        expect.objectContaining({
+          title: 'br <···> srv:veth0',
+          sourceLabel: '',
+          targetLabel: 'veth0',
+        }),
+      ]);
+    });
   });
 });
 

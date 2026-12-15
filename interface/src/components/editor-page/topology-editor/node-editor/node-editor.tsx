@@ -148,6 +148,7 @@ import {
   validateInterfaceName,
   validateNodeName,
 } from '@sb/lib/graph/label-validation';
+import {NodeType} from '@sb/lib/graph/node-kinds';
 import {GRID_SPACING, OccupiedPositions} from '@sb/lib/graph/placement';
 import {
   SNAP_DISTANCE,
@@ -2443,10 +2444,11 @@ const NodeEditor = observer((props: NodeEditorProps) => {
 
     setContextMenuModel(
       linkMenu({
-        endpoints: [0, 1].map(
-          index =>
-            `${edge.data(index === 0 ? 'source' : 'target')}:${edge.data(index === 0 ? 'sourceLabel' : 'targetLabel')}`,
-        ) as [string, string],
+        endpoints: [edge.source(), edge.target()].map((node, index) =>
+          node.data('nodeType') === NodeType.Bridge
+            ? null
+            : `${node.id()}:${edge.data(index === 0 ? 'sourceLabel' : 'targetLabel')}`,
+        ) as [string | null, string | null],
         onRenameInterface: endpointIndex =>
           startInterfaceRename(edge.id(), endpointIndex),
         onDelete: () =>

@@ -1,5 +1,6 @@
 import cytoscape from 'cytoscape';
 
+import {NodeType} from '@sb/lib/graph/node-kinds';
 import {ColorScheme} from '@sb/lib/stores/theme-store';
 
 // The colors of the graph for each color scheme. The background is the graph's own, behind the status dots.
@@ -55,6 +56,13 @@ const labelMarginY = (ele: cytoscape.EdgeSingular) =>
 function nodeImage(ele: cytoscape.NodeSingular): string {
   const image: string | undefined = ele.data('image');
   if (!image) return STATUS_NONE;
+
+  // Nodes outside the lab have no state, their icons are outlined by
+  // scripts/generate-special-icons.mjs
+  if (ele.data('nodeType') === NodeType.External) {
+    return image.replace(/\.svg$/, '-special.svg');
+  }
+
   return ele.hasClass('stopped')
     ? image.replace(/\.svg$/, '-stopped.svg')
     : image;
@@ -139,6 +147,27 @@ function createTopologyStyle(colors: (typeof COLORS)[ColorScheme]) {
       selector: '.topology-node.stopped',
       style: {
         color: colors.labelStopped,
+      },
+    },
+    // Bridges are drawn as the junction of their links
+    {
+      selector: '.topology-node[nodeType = "bridge"]',
+      style: {
+        width: 16,
+        height: 16,
+        shape: 'ellipse',
+        'background-color': colors.label,
+        'background-opacity': 0.55,
+        'border-width': 3,
+        'border-color': colors.background,
+        'font-family': 'JetBrains Mono Variable, monospace',
+        'font-size': 10,
+        color: colors.labelStopped,
+        // Centered under the junction, the labels of icons are beside them
+        'text-margin-x': 0,
+        'text-margin-y': 4,
+        // Above its links, which would otherwise take every click on it
+        'z-index': 1,
       },
     },
 

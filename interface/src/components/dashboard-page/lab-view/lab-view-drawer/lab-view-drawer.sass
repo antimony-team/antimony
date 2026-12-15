@@ -75,7 +75,7 @@
     .lab-dialog-drawer-header-title::before
       animation: node-ping 1.1s ease-out infinite
 
-  &.stopped
+  &.stopped, &.no-container
     --state-color: var(--overlay-color-darker)
     --state-color-text: var(--text-muted)
 
@@ -99,6 +99,12 @@
     border-radius: 6px
     color: var(--state-color-text)
     background: var(--state-color)
+
+// Like the hints of the collection dialog
+.lab-dialog-drawer-hint
+  margin: 12px 0 0
+  font-size: 13px
+  color: var(--text-faint)
 
 .lab-dialog-drawer-props
   display: grid

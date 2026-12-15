@@ -1,5 +1,6 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 
+import classNames from 'classnames';
 import uPlot from 'uplot';
 import UplotReact from 'uplot-react';
 
@@ -8,6 +9,8 @@ import {Divider} from 'primereact/divider';
 import {ProgressBar} from 'primereact/progressbar';
 
 import SBCopyableProperty from '@sb/components/common/sb-copyable-property/sb-copyable-property';
+import {NodeType, nodeTypeOf} from '@sb/lib/graph/node-kinds';
+import {graphLinks} from '@sb/lib/graph/topology-graph';
 import {
   useCollectionStore,
   useDataBinder,
@@ -84,6 +87,20 @@ const LabDialogDrawer = (props: LabViewDrawer) => {
       return null;
     }
     return new NodeActionChecker(props.lab.instance, node);
+  }, [props.lab, node]);
+
+  const nodeType = nodeTypeOf(node?.kind);
+
+  // The interfaces of the nodes a bridge links
+  const bridgePorts = useMemo(() => {
+    if (!props.lab || !node || nodeType !== NodeType.Bridge) return [];
+
+    return graphLinks(props.lab.topologyDefinition.definition).flatMap(link => {
+      const [source, target] = link.endpoints;
+      if (source.node === node.name) return [target];
+      if (target.node === node.name) return [source];
+      return [];
+    });
   }, [props.lab, node]);
 
   const labCollection = useMemo(() => {
@@ -390,9 +407,60 @@ const LabDialogDrawer = (props: LabViewDrawer) => {
 
   return (
     <div className="lab-dialog-drawer-content" ref={wrapperRef}>
-      <If condition={node && nodeActionChecker}>
+      <If condition={node && nodeType !== NodeType.Container}>
         <div className="lab-dialog-drawer-content-inner">
-          <NodeHeader node={node!} />
+          <NodeHeader node={node!} nodeType={nodeType} />
+          <Divider />
+          <dl className="lab-dialog-drawer-props">
+            <dt>Name</dt>
+            <dd>
+              <SBCopyableProperty value={node!.name} />
+            </dd>
+            <dt>Kind</dt>
+            <dd>
+              <SBCopyableProperty value={node!.kind} />
+            </dd>
+            <If condition={nodeType === NodeType.Bridge}>
+              <dt>Connects</dt>
+              <dd>
+                <Choose>
+                  <When condition={bridgePorts.length === 0}>
+                    <span>None</span>
+                  </When>
+                  <Otherwise>
+                    <span>
+                      {bridgePorts
+                        .map(port =>
+                          port.interface
+                            ? `${port.node} ${port.interface}`
+                            : port.node,
+                        )
+                        .join(', ')}
+                    </span>
+                  </Otherwise>
+                </Choose>
+              </dd>
+            </If>
+          </dl>
+          <p className="lab-dialog-drawer-hint">
+            <Choose>
+              <When condition={nodeType === NodeType.Bridge}>
+                A bridge on the server that links these nodes. It isn&apos;t a
+                container of the lab, so it has no state, logs or terminal.
+              </When>
+              <Otherwise>
+                It runs outside the lab, so it can&apos;t be started, stopped or
+                opened from here.
+              </Otherwise>
+            </Choose>
+          </p>
+        </div>
+      </If>
+      <If
+        condition={node && nodeActionChecker && nodeType === NodeType.Container}
+      >
+        <div className="lab-dialog-drawer-content-inner">
+          <NodeHeader node={node!} nodeType={nodeType} />
           <Divider />
           <dl className="lab-dialog-drawer-props">
             <dt>Name</dt>
@@ -611,8 +679,17 @@ const LabDialogDrawer = (props: LabViewDrawer) => {
   );
 };
 
-function NodeHeader({node}: {node: InstanceNode}) {
+function NodeHeader({
+  node,
+  nodeType,
+}: {
+  node: InstanceNode;
+  nodeType: NodeType;
+}) {
   const stateString = useMemo(() => {
+    if (nodeType === NodeType.Bridge) return 'no container';
+    if (nodeType === NodeType.External) return 'outside the lab';
+
     let state = node.state;
 
     if (state === InstanceNodeState.Running && !node.isReady) {
@@ -620,10 +697,15 @@ function NodeHeader({node}: {node: InstanceNode}) {
     }
 
     return InstanceNodeState[state].toLocaleLowerCase();
-  }, [node]);
+  }, [node, nodeType]);
 
   return (
-    <div className={`lab-dialog-drawer-header ${stateString}`}>
+    <div
+      className={classNames('lab-dialog-drawer-header', {
+        [stateString]: nodeType === NodeType.Container,
+        'no-container': nodeType !== NodeType.Container,
+      })}
+    >
       <span className="lab-dialog-drawer-header-title">{node.name}</span>
       <span className="lab-dialog-drawer-header-state">{stateString}</span>
     </div>

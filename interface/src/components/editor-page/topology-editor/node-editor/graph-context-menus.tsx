@@ -151,8 +151,8 @@ export function generatedNodeMenu(
 }
 
 interface LinkMenuOptions {
-  // The endpoints of the link, e.g. srl1:e1-1
-  endpoints: [string, string];
+  // The endpoints of the link, e.g. srl1:e1-1, null for a bridge's port, which isn't shown
+  endpoints: [string | null, string | null];
 
   onRenameInterface: (endpointIndex: number) => void;
   onDelete: () => void;
@@ -160,11 +160,17 @@ interface LinkMenuOptions {
 
 export function linkMenu(options: LinkMenuOptions): MenuItem[] {
   return [
-    ...options.endpoints.map((endpoint, index) => ({
-      label: `Rename ${endpoint}`,
-      icon: icon('edit'),
-      command: () => options.onRenameInterface(index),
-    })),
+    ...options.endpoints.flatMap((endpoint, index) =>
+      endpoint === null
+        ? []
+        : [
+            {
+              label: `Rename ${endpoint}`,
+              icon: icon('edit'),
+              command: () => options.onRenameInterface(index),
+            },
+          ],
+    ),
     SEPARATOR,
     withKeybind(
       {

@@ -10,6 +10,7 @@ import SBDropdown, {
 } from '@sb/components/common/sb-dropdown/sb-dropdown';
 import SBInput, {SBInputRef} from '@sb/components/common/sb-input/sb-input';
 import {GraphModel} from '@sb/lib/editor/graph-model';
+import {NodeType, nodeTypeOf} from '@sb/lib/graph/node-kinds';
 import {updateNodeAnnotations} from '@sb/lib/graph/topology-annotations';
 import {NodeEditor} from '@sb/lib/node-editor';
 import {
@@ -30,6 +31,9 @@ import NodePropertyTable from './node-property-table/node-property-table';
 import './node-edit-dialog.sass';
 
 // The objects of a node that are edited like its properties, in the list under the connections
+// containerlab only reads these of a bridge, which is no container
+const BRIDGE_PROPERTIES = ['group', 'network-mode'];
+
 const settingSections = [
   {
     header: 'Environment variables',
@@ -80,6 +84,7 @@ interface NodeEditDialogProps {
 const NodeEditDialog = (props: NodeEditDialogProps) => {
   const [nodeKind, setNodeKind] = useState<string | null>(null);
   const [inheritedKind, setInheritedKind] = useState<string | null>(null);
+  const isBridge = nodeTypeOf(nodeKind ?? inheritedKind) === NodeType.Bridge;
   const nameFieldRef = useRef<SBInputRef>(null);
   const kindDropdownRef = useRef<SBDropdownRef>(null);
 
@@ -247,7 +252,9 @@ const NodeEditDialog = (props: NodeEditDialogProps) => {
     >
       <If condition={nodeEditor !== null}>
         <div className="sb-node-edit-dialog-identity">
-          <NodeIconButton iconPath={nodeIcon} onSelect={onSelectIcon} />
+          <If condition={!isBridge}>
+            <NodeIconButton iconPath={nodeIcon} onSelect={onSelectIcon} />
+          </If>
           <div className="sb-node-edit-dialog-field">
             <SBInput
               id="sb-node-name"
@@ -288,43 +295,52 @@ const NodeEditDialog = (props: NodeEditDialogProps) => {
             />
           </div>
         </div>
+        <If condition={isBridge}>
+          <p className="sb-node-edit-dialog-hint">
+            containerlab connects the nodes to the bridge of this name on the
+            server, which has to exist before the lab is deployed.
+          </p>
+        </If>
         <NodePropertyTable
           title="Properties"
           emptyText="No properties."
           nodeEditor={nodeEditor!}
           objectKey=""
           schemaKey="node-config"
+          allowedProperties={isBridge ? BRIDGE_PROPERTIES : undefined}
         />
         <NodeConnectionTable nodeEditor={nodeEditor!} />
-        <div className="sb-property-section">
-          <div className="sb-node-edit-dialog-section-header">
-            <h2>More settings</h2>
+        <If condition={!isBridge}>
+          <div className="sb-property-section">
+            <div className="sb-node-edit-dialog-section-header">
+              <h2>More settings</h2>
+            </div>
+            <Accordion multiple className="sb-node-edit-dialog-settings">
+              {settingSections.map(section => (
+                <AccordionTab
+                  key={section.objectKey}
+                  header={
+                    <>
+                      <span>{section.header}</span>
+                      <span className="sb-node-edit-dialog-section-count">
+                        {sectionSizes.get(section.objectKey) || 'none'}
+                      </span>
+                    </>
+                  }
+                >
+                  <NodePropertyTable
+                    keyHeader={section.keyHeader}
+                    addText={section.addText}
+                    isKeyEditable={section.isKeyEditable}
+                    nodeEditor={nodeEditor!}
+                    objectKey={section.objectKey}
+                    schemaKey={section.schemaKey}
+                  />
+                </AccordionTab>
+              ))}
+            </Accordion>
           </div>
-          <Accordion multiple className="sb-node-edit-dialog-settings">
-            {settingSections.map(section => (
-              <AccordionTab
-                key={section.objectKey}
-                header={
-                  <>
-                    <span>{section.header}</span>
-                    <span className="sb-node-edit-dialog-section-count">
-                      {sectionSizes.get(section.objectKey) || 'none'}
-                    </span>
-                  </>
-                }
-              >
-                <NodePropertyTable
-                  keyHeader={section.keyHeader}
-                  addText={section.addText}
-                  isKeyEditable={section.isKeyEditable}
-                  nodeEditor={nodeEditor!}
-                  objectKey={section.objectKey}
-                  schemaKey={section.schemaKey}
-                />
-              </AccordionTab>
-            ))}
-          </Accordion>
-        </div>
+        </If>
       </If>
     </SBDialog>
   );

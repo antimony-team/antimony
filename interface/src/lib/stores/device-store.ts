@@ -75,6 +75,8 @@ const NodeIconMap = new Map<string, string>([
   ['controller', 'controller'],
   ['rgw', 'rgw'],
   ['client', 'client'],
+  ['host', 'host'],
+  ['cluster', 'cluster'],
 ]);
 
 const IconShapeMap = new Map<string, string>([

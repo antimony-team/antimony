@@ -12,8 +12,8 @@ function createInstance(state: InstanceState) {
   return {state} as Instance;
 }
 
-function createNode(state: InstanceNodeState, isReady = true) {
-  return {state, isReady} as InstanceNode;
+function createNode(state: InstanceNodeState, isReady = true, kind = 'linux') {
+  return {state, isReady, kind} as InstanceNode;
 }
 
 function actionsOf(checker: NodeActionChecker) {
@@ -86,6 +86,21 @@ describe('NodeActionChecker', () => {
       stats: false,
       captures: false,
     });
+  });
+
+  it('allows nothing on bridges and nodes outside the lab', () => {
+    for (const kind of [
+      'bridge',
+      'ovs-bridge',
+      'host',
+      'ext-container',
+      'k8s-kind',
+    ]) {
+      // The server reports them as stopped, as inspect never finds them
+      const node = createNode(InstanceNodeState.Stopped, false, kind);
+      const checker = new NodeActionChecker(running, node);
+      expect(Object.values(actionsOf(checker)).some(Boolean)).toBe(false);
+    }
   });
 
   it('allows nothing without an instance', () => {

@@ -3,9 +3,10 @@ import React, {useCallback, useEffect, useState} from 'react';
 import {InputNumber, InputNumberChangeEvent} from 'primereact/inputnumber';
 
 import {interfaceName, matchInterface} from '@sb/lib/graph/interfaces';
+import {NodeType, nodeTypeOf} from '@sb/lib/graph/node-kinds';
 import {NodeEditor} from '@sb/lib/node-editor';
 import {useDeviceStore} from '@sb/lib/stores/root-store';
-import {Choose, Otherwise, When} from '@sb/types/control';
+import {Choose, If, Otherwise, When} from '@sb/types/control';
 import {TopologyLink} from '@sb/types/domain/topology-definition';
 
 import './node-connection-table.sass';
@@ -40,9 +41,10 @@ const NodeConnectionTable = (props: NodeConnectionTableProps) => {
 
     return [hostIndex, 1 - hostIndex].map(endpointIndex => {
       const endpoint = link.endpoints[endpointIndex];
-      const config = deviceStore.getInterfaceConfig(
-        props.nodeEditor.getTopology().nodes.get(endpoint.node)?.device,
-      );
+      const kind = props.nodeEditor
+        .getTopology()
+        .nodes.get(endpoint.node)?.device;
+      const config = deviceStore.getInterfaceConfig(kind);
 
       // The number is changed in the pattern the interface is written in
       const match = matchInterface(endpoint.interface, config);
@@ -52,6 +54,9 @@ const NodeConnectionTable = (props: NodeConnectionTableProps) => {
         endpoint,
         pattern: match?.pattern ?? config.interfaces[0],
         number: match?.number ?? null,
+
+        // The ports of a bridge are only named because containerlab needs a name
+        isBridge: nodeTypeOf(kind) === NodeType.Bridge,
       };
     });
   }
@@ -74,6 +79,8 @@ const NodeConnectionTable = (props: NodeConnectionTableProps) => {
     link: TopologyLink,
     end: ReturnType<typeof linkEnds>[number],
   ) {
+    if (end.isBridge) return null;
+
     const [prefix, suffix] = end.pattern.pattern.split('$');
 
     return (
@@ -93,6 +100,12 @@ const NodeConnectionTable = (props: NodeConnectionTableProps) => {
     );
   }
 
+  const isBridge =
+    nodeTypeOf(
+      props.nodeEditor.getTopology().nodes.get(props.nodeEditor.getNodeName())
+        ?.device,
+    ) === NodeType.Bridge;
+
   return (
     <div className="sb-property-section">
       <div className="sb-node-edit-dialog-section-header">
@@ -107,7 +120,7 @@ const NodeConnectionTable = (props: NodeConnectionTableProps) => {
             <thead>
               <tr>
                 <th scope="col" className="node-connection-table-local">
-                  Interface
+                  {isBridge ? '' : 'Interface'}
                 </th>
                 <td></td>
                 <th scope="col" className="node-connection-table-peer">
@@ -129,12 +142,14 @@ const NodeConnectionTable = (props: NodeConnectionTableProps) => {
                     </td>
                     <td className="node-connection-table-peer">
                       <div className="node-connection-table-peer-content">
-                        <img
-                          src={deviceStore.getNodeIcon(
-                            props.nodeEditor.getNodeIcon(peer.endpoint.node),
-                          )}
-                          alt=""
-                        />
+                        <If condition={!peer.isBridge}>
+                          <img
+                            src={deviceStore.getNodeIcon(
+                              props.nodeEditor.getNodeIcon(peer.endpoint.node),
+                            )}
+                            alt=""
+                          />
+                        </If>
                         <span
                           className="node-connection-table-peer-name"
                           title={peer.endpoint.node}

@@ -50,6 +50,9 @@ interface NodePropertyTableProps {
   valueHeader?: string;
   addText?: string;
   emptyText?: string;
+
+  // The only properties that can be added, if not all of the schema's
+  allowedProperties?: string[];
 }
 
 const NodePropertyTable = (props: NodePropertyTableProps) => {
@@ -100,7 +103,8 @@ const NodePropertyTable = (props: NodePropertyTableProps) => {
     setAvailableProperties(
       props.nodeEditor
         .getAvailableProperties(props.objectKey, props.schemaKey)
-        ?.map(key => ({
+        ?.filter(key => props.allowedProperties?.includes(key) ?? true)
+        .map(key => ({
           key,
           // The schema writes code in Markdown backticks
           description: props.nodeEditor
@@ -108,7 +112,13 @@ const NodePropertyTable = (props: NodePropertyTableProps) => {
             ?.replaceAll('`', ''),
         })) ?? null,
     );
-  }, [props.isKeyEditable, props.nodeEditor, props.objectKey, props.schemaKey]);
+  }, [
+    props.isKeyEditable,
+    props.nodeEditor,
+    props.objectKey,
+    props.schemaKey,
+    props.allowedProperties,
+  ]);
 
   useEffect(() => {
     props.nodeEditor.onEdit.register(onTopologyUpdate);

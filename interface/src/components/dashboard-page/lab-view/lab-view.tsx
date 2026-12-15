@@ -36,6 +36,7 @@ import {
   generateGroups,
   generateLayerItems,
 } from '@sb/lib/graph/cytoscape-utils';
+import {NodeType, nodeTypeOf} from '@sb/lib/graph/node-kinds';
 import {
   useCollectionStore,
   useDataBinder,
@@ -116,6 +117,9 @@ const LabView = observer((props: LabDialogProps) => {
       if (!cyRef.current) return;
 
       for (const node of nodes) {
+        // Bridges and nodes outside the lab have no state of their own
+        if (nodeTypeOf(node.kind) !== NodeType.Container) continue;
+
         const el = cyRef.current.getElementById(node.name);
         if (el.nonempty()) applyNodeState(el, node);
       }
@@ -167,7 +171,11 @@ const LabView = observer((props: LabDialogProps) => {
     // Ignore node context events if lab is not currently started
     if (!props.lab?.instance) return;
 
-    if (event.target.hasClass('topology-node')) {
+    // Bridges and nodes outside the lab have nothing to start, stop or open
+    if (
+      event.target.hasClass('topology-node') &&
+      event.target.data('nodeType') === NodeType.Container
+    ) {
       const nodeId = event.target.id();
       setContextTargetNode(nodeId);
       contextMenuRef.current.show(mouseEvent);
