@@ -33,12 +33,19 @@ WORKDIR /app
 # Until a netlab release has netlab up --phase, netlab comes from the commit on
 # dev that merged its pull request (ipspace/netlab#4313).
 ARG NETLAB_PACKAGE="networklab @ https://github.com/ipspace/netlab/archive/6bc5f473ea426119d88fc2bf721e2f47daef9d76.tar.gz"
+# The Ansible collections netlab needs for some devices that the Ansible package
+# doesn't have, e.g. for SR Linux. They go next to the package's collections.
+ARG ANSIBLE_COLLECTIONS="nokia.srlinux arubanetworks.aoscx dellemc.os10 ipinfusion.ocnos"
 RUN apk add --no-cache python3 docker-cli openssh-client sshpass sudo iproute2 \
     && python3 -m venv /opt/netlab \
     && /opt/netlab/bin/pip install --no-cache-dir \
         "${NETLAB_PACKAGE}" "ansible<=11.10" \
         paramiko netmiko ncclient pynacl lxml \
-        textfsm ttp jmespath ntc-templates
+        textfsm ttp jmespath ntc-templates \
+    && /opt/netlab/bin/ansible-galaxy collection install \
+        -p "$(/opt/netlab/bin/python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')" \
+        ${ANSIBLE_COLLECTIONS} \
+    && rm -rf /root/.ansible
 ENV PATH="/opt/netlab/bin:$PATH"
 
 COPY --from=build /antimony-server .
