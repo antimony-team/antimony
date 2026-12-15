@@ -158,6 +158,41 @@ func TestToInspectContainer_NamesTheNodeByItsLabelNotItsContainer(t *testing.T) 
 	assert.Equal(t, "my-prefix-srl1", converted.ContainerName)
 }
 
+// holderContainer is the internal container that holds the network namespace of a node, like the one of an SR Linux node
+func holderContainer(lab, node, ipv4, ipv6 string) clabruntime.GenericContainer {
+	container := labContainer(lab, node+"-netns", "running", ipv4, ipv6)
+	container.Labels[clabconstants.InternalNode] = "true"
+	container.Labels[clabconstants.RootNodeName] = node
+
+	return container
+}
+
+func TestWithHolderAddresses_NodeGetsTheAddressesOfItsHolder(t *testing.T) {
+	containers := withHolderAddresses([]clabruntime.GenericContainer{
+		labContainer("demo-lab", "srl1", "running", "", ""),
+		holderContainer("demo-lab", "srl1", "172.20.20.3/24", "3fff:172:20:20::3/64"),
+		labContainer("demo-lab", "host1", "running", "172.20.20.4/24", ""),
+	})
+
+	node := toInspectContainer(&containers[0])
+	assert.Equal(t, "172.20.20.3", node.IPv4Address, "the node is reachable on the address of its holder")
+	assert.Equal(t, "3fff:172:20:20::3", node.IPv6Address)
+	assert.Equal(t, "172.20.20.3", toInspectContainer(&containers[1]).IPv4Address, "the holder keeps its addresses")
+	assert.Equal(t, "172.20.20.4", toInspectContainer(&containers[2]).IPv4Address, "other nodes keep their own")
+}
+
+func TestWithHolderAddresses_TakesTheHolderOfTheNodesLab(t *testing.T) {
+	containers := withHolderAddresses([]clabruntime.GenericContainer{
+		labContainer("lab-a", "srl1", "running", "", ""),
+		labContainer("lab-b", "srl1", "running", "", ""),
+		holderContainer("lab-b", "srl1", "10.200.1.3/24", ""),
+		holderContainer("lab-a", "srl1", "10.200.0.3/24", ""),
+	})
+
+	assert.Equal(t, "10.200.0.3", toInspectContainer(&containers[0]).IPv4Address)
+	assert.Equal(t, "10.200.1.3", toInspectContainer(&containers[1]).IPv4Address)
+}
+
 func TestToInspectContainer_ReportsAContainerWithoutAddressesWithNone(t *testing.T) {
 	container := labContainer("demo-lab", "host1", "exited", "", "")
 

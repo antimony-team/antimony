@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	clabconstants "github.com/srl-labs/containerlab/constants"
 	clabcore "github.com/srl-labs/containerlab/core"
 	clabexec "github.com/srl-labs/containerlab/exec"
 	clabruntime "github.com/srl-labs/containerlab/runtime"
@@ -108,7 +109,38 @@ func (r *dockerRuntime) getContainers(
 		options = append(options, clabcore.WithListLabName(instanceName))
 	}
 
-	return r.clab.ListContainers(ctx, options...)
+	containers, err := r.clab.ListContainers(ctx, options...)
+	if err != nil {
+		return nil, err
+	}
+
+	return withHolderAddresses(containers), nil
+}
+
+// withHolderAddresses gives the nodes that run in the network namespace of an internal holder container, like SR Linux,
+// the management addresses of their holder. Their own containers share the holder's network and have none.
+func withHolderAddresses(containers []clabruntime.GenericContainer) []clabruntime.GenericContainer {
+	// Node names are only unique within a lab
+	type nodeKey struct{ lab, node string }
+
+	holders := map[nodeKey]clabruntime.GenericMgmtIPs{}
+	for i := range containers {
+		labels := containers[i].Labels
+		if labels[clabconstants.InternalNode] == "true" && labels[clabconstants.RootNodeName] != "" {
+			holders[nodeKey{labels[clabconstants.Containerlab], labels[clabconstants.RootNodeName]}] =
+				containers[i].NetworkSettings
+		}
+	}
+
+	for i := range containers {
+		labels := containers[i].Labels
+		addresses, ok := holders[nodeKey{labels[clabconstants.Containerlab], labels[clabconstants.NodeName]}]
+		if ok && labels[clabconstants.InternalNode] != "true" {
+			containers[i].NetworkSettings = addresses
+		}
+	}
+
+	return containers
 }
 
 func (r *dockerRuntime) getInterfaces(
