@@ -28,11 +28,14 @@ export class NetlabGenerator {
   // The containerlab topology netlab generated, shown read-only
   public readonly generatedFile: FileBuffer<string>;
 
+  // netlab's transformed topology, shown read-only
+  public readonly transformedFile: FileBuffer<string>;
+
   private readonly topologyId: string;
   private readonly store: NetlabStore;
   private readonly definition: FileBuffer<TopologySource>;
   private readonly hasFiles: () => boolean;
-  private readonly disposeOutput: IReactionDisposer;
+  private readonly disposers: IReactionDisposer[] = [];
 
   constructor(options: {
     topologyId: string;
@@ -47,12 +50,8 @@ export class NetlabGenerator {
     this.definition = options.definition;
     this.hasFiles = options.hasFiles;
 
-    const text = this.output?.clabTopology ?? '';
-    this.generatedFile = new FileBuffer(text, text, new PlainTextFormat());
-    this.disposeOutput = reaction(
-      () => this.output?.clabTopology ?? '',
-      generated => this.generatedFile.reset(generated),
-    );
+    this.generatedFile = this.outputFile(output => output.clabTopology);
+    this.transformedFile = this.outputFile(output => output.netlabTopology);
 
     // The output can change on the server while the topology isn't open
     void this.store.fetch(this.topologyId);
@@ -140,7 +139,18 @@ export class NetlabGenerator {
   }
 
   public dispose() {
-    this.disposeOutput();
+    this.disposers.forEach(dispose => dispose());
     this.generatedFile.dispose();
+    this.transformedFile.dispose();
+  }
+
+  // A buffer with a part of the output, it follows the output
+  private outputFile(
+    read: (output: NetlabOutput) => string,
+  ): FileBuffer<string> {
+    const text = () => (this.output ? read(this.output) : '');
+    const buffer = new FileBuffer(text(), text(), new PlainTextFormat());
+    this.disposers.push(reaction(text, value => buffer.reset(value)));
+    return buffer;
   }
 }

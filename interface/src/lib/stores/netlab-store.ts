@@ -17,6 +17,9 @@ export interface NetlabOutput {
   // The containerlab topology as netlab wrote it
   clabTopology: string;
 
+  // netlab's transformed topology as JSON, the netlab.json netlab wrote without the paths of its input files
+  netlabTopology: string;
+
   // The nodes and links of the containerlab topology, null if it isn't YAML
   graph: TopologyDefinition | null;
 
@@ -148,6 +151,7 @@ export class NetlabStore {
     return {
       originalDefinition: output.originalDefinition,
       clabTopology: output.generatedClabTopology,
+      netlabTopology: JSON.stringify(output.generatedNetlabTopology, null, 2),
       graph: this.topologyStore.readGeneratedTopology(
         output.generatedClabTopology,
       ),
