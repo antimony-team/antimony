@@ -116,14 +116,6 @@ const TopologyFileSwitch = (props: TopologyFileSwitchProps) => {
                     read-only
                   </span>
                 </If>
-                <If condition={file.value === props.value}>
-                  <span
-                    className="material-symbols-outlined sb-topology-file-switch-check"
-                    aria-hidden="true"
-                  >
-                    check
-                  </span>
-                </If>
               </button>
             </React.Fragment>
           ))}
